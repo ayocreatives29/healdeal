@@ -65,7 +65,7 @@ let C = S.content || null;   // unlocked encrypted content (preserved untouched)
 let ENC = null;              // latest encrypted bundle from the server
 let unlocked = false;
 let timers = [];
-const clearTimers = () => { timers.forEach((t) => { clearInterval(t); clearTimeout(t); }); timers = []; window.stopBaptismSound?.(); };
+const clearTimers = () => { timers.forEach((t) => { clearInterval(t); clearTimeout(t); }); timers = []; window.disposeBaptism?.(); };
 
 /* ---------------- Crypto (untouched format: healdeal-1) ---------------- */
 const ub64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
@@ -661,7 +661,7 @@ function viewMeditate(v) {
   $$('.mseg button', v).forEach((b) => b.onclick = () => { S.medTheme = b.dataset.th; save(); const y = window.scrollY; route(); window.scrollTo(0, y); });
 }
 
-let baptismSeen = false;
+
 function viewToday(v) {
   const n = dayIndex();
   const st = C.statements[n % C.statements.length];
@@ -680,7 +680,7 @@ function viewToday(v) {
       : 'Speak your daily declarations and explore teachings on meditation.';
   v.innerHTML = `
     <header class="sky baptism" id="sky">
-      ${window.baptismSceneSvg ? window.baptismSceneSvg() : '<div class="sky-lamp"></div><div class="sky-water"><div class="sky-glint"></div></div>'}
+      ${window.baptismFilmHtml()}
       <div class="masthead"><span class="brand">${$('#tabbar svg').outerHTML}Divine Life</span>
       <a class="icon-btn sky-gear" href="#/settings" aria-label="Settings">${ICON.gear}</a>
       <button class="icon-btn bap-replay" type="button" aria-label="Watch the baptism again"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12a7 7 0 1 0 2.1-5"/><path d="M5 4.5V9h4.5"/></svg></button>
@@ -737,14 +737,7 @@ function viewToday(v) {
     </div>`;
   paintSky($('#sky'));
   timers.push(setInterval(() => $('#sky') && paintSky($('#sky')), 60e3));
-  // The baptism plays the first time Today opens each time the app is opened; after that it rests on
-  // the final scene (light and dove). Tap the scene, or the replay button, to watch it again.
-  const sky = $('#sky');
-  if (window.playBaptism) {
-    if (!baptismSeen) window.playBaptism(sky);
-    baptismSeen = true;
-    sky.onclick = (e) => { if (!e.target.closest('.sky-gear')) window.playBaptism(sky, { withSound: !!S.baptismSound }); };
-  }
+  window.mountBaptism($('#sky'), dkey(), !!S.baptismSound);
   bindUpdate(v);
   bindCheckinCard(v);
 }
@@ -1815,7 +1808,7 @@ function viewSettings(v) {
     applyTheme(); save();
     $$('[data-mode]', v).forEach((el) => el.setAttribute('aria-pressed', el === b));
   });
-  $('#bapSound').onchange = (e) => { S.baptismSound = e.target.checked; save(); if (!e.target.checked) window.stopBaptismSound?.(); };
+  $('#bapSound').onchange = (e) => { S.baptismSound = e.target.checked; save(); };
   $('#chooseWords').onclick = () => $('#words').click();
   $('#resetWords').onclick = () => { delete S.declarations; save(); route(); };
   $('#words').onchange = async (e) => {

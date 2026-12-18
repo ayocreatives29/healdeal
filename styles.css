@@ -1055,3 +1055,36 @@ html[data-nav="drill-out"]::view-transition-new(root) { animation: vtInLeft 280m
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .breath .orb.big, .breath .orb.mid, .bf-pad.active { transform: none; }
 }
+
+/* Film layer inside the existing Today hero. On larger windows the soft
+   side extensions keep the complete portrait shot visible. */
+.sky.baptism { height:calc(var(--safe-t) + clamp(465px, 150vw, min(76svh,820px))); background:#142537; }
+.sky.baptism::before { display:none; }
+.sky.baptism.film-static { cursor:default; }
+.film-stage, .film-reserve, .film-haze { position:absolute; inset:0; overflow:hidden; pointer-events:none; }
+.film-stage { top:var(--safe-t); transform:translateY(calc(var(--sp) * 4%)) scale(calc(1 + var(--sp) * .04)); }
+.film-haze { background:url('media/baptism-final.webp') center 56%/cover; filter:blur(30px) brightness(.55); transform:scale(1.2); }
+.film-active .film-haze { background-image:url('media/baptism-poster.webp'); }
+.film-stage video, .film-still {
+  position:absolute; inset:0; margin:auto; height:100%; width:min(100%, max(310px, 50svh)); object-fit:cover; object-position:50% 50%;
+  mask-image:linear-gradient(90deg,transparent,black 9%,black 91%,transparent);
+}
+.film-stage video { visibility:hidden; }
+.film-active .film-stage video { visibility:visible; }
+.film-active .film-still { visibility:hidden; }
+.film-reserve .bap-dove { transform:translateY(-21px); }
+.film-reserve .flight { opacity:1; }
+.film-reserve :is(.perched, .up, .down) { display:none; }
+.film-reserve { background:url('jordan.webp') center/cover; }
+.film-skip { position:absolute; z-index:5; right:clamp(16px,4vw,68px); bottom:22px; color:white;
+  background:rgba(6,25,41,.64); border:1px solid #ffffff70; min-height:44px; padding:0 20px; border-radius:32px;
+  font:600 14px var(--f-ui); cursor:pointer; }
+.baptism .bap-word { transition:opacity .55s; }
+.film-active:not(.film-caption) .bap-word { opacity:0; transition:none; }
+.film-caption .film-skip { bottom:auto; top:calc(var(--safe-t) + 74px); }
+@media(max-width:540px) {
+  .sky.baptism { height:calc(var(--safe-t) + min(150vw, max(71svh, 124vw))); }
+  .film-stage video, .film-still { width:100%; mask-image:none; }
+  .baptism .bap-word { bottom:22px; }
+}
+@media (prefers-reduced-motion:reduce) { .baptism .bap-word { transition:none; } }

@@ -64,7 +64,7 @@
   }
 
   window.baptismSceneSvg = () => `<svg class="bap" viewBox="0 0 400 320" role="img"
-    aria-label="John supports Jesus’s back and chest as Jesus pinches his nose and is immersed into the Jordan. John lifts him up. Jesus wipes water from his eyes and hair, lowers both hands to his sides, and heaven opens as a white dove descends and perches gently upon his head.">
+    aria-label="John supports Jesus’s back and chest as Jesus pinches his nose and is immersed into the Jordan. John lifts him up. Jesus wipes water from his eyes and hair, lowers both hands to his sides, and heaven opens as a white dove descends and hovers in the light just above his head.">
     <defs>
       <image id="support" href="support.webp" width="1536" height="1024"/>
       <image id="wipe" href="wipe.webp" width="1536" height="1024"/>
@@ -159,74 +159,4 @@
     <div class="cine-bars"><i></i><i></i></div>
   </div>`;
 
-  // Optional ambient river-and-sky Web Audio score (muted unless explicitly enabled in Settings and tapped).
-  let soundNodes = [], soundCtx = null;
-  window.stopBaptismSound = () => {
-    for (const fn of soundNodes) { try { fn(); } catch {} }
-    soundNodes = [];
-    if (soundCtx) { try { soundCtx.close(); } catch {} soundCtx = null; }
-  };
-
-  function playSound() {
-    window.stopBaptismSound();
-    try {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      const ctx = new AC();
-      soundCtx = ctx;
-      const t0 = ctx.currentTime;
-      const len = Math.floor(ctx.sampleRate * 10.5);
-      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-      const ch = buf.getChannelData(0);
-      let last = 0;
-      for (let i = 0; i < len; i++) {
-        last = (last + 0.028 * (Math.random() * 2 - 1)) / 1.028;
-        ch[i] = last * 2.2;
-      }
-      const src = ctx.createBufferSource();
-      src.buffer = buf;
-      const filter = ctx.createBiquadFilter();
-      filter.type = 'bandpass';
-      filter.Q.value = 0.85;
-      filter.frequency.setValueAtTime(420, t0);
-      filter.frequency.exponentialRampToValueAtTime(140, t0 + 2.3);
-      filter.frequency.setValueAtTime(140, t0 + 3.0);
-      filter.frequency.exponentialRampToValueAtTime(760, t0 + 3.7);
-      filter.frequency.exponentialRampToValueAtTime(440, t0 + 6.5);
-
-      const riverGain = ctx.createGain();
-      riverGain.gain.setValueAtTime(0.001, t0);
-      riverGain.gain.linearRampToValueAtTime(0.06, t0 + 0.7);
-      riverGain.gain.linearRampToValueAtTime(0.045, t0 + 2.4);
-      riverGain.gain.linearRampToValueAtTime(0.08, t0 + 3.6);
-      riverGain.gain.exponentialRampToValueAtTime(0.0008, t0 + 9.8);
-
-      src.connect(filter).connect(riverGain).connect(ctx.destination);
-      src.start(t0);
-      src.stop(t0 + 10.2);
-      soundNodes.push(() => src.stop());
-
-      [130.81, 196.00, 293.66, 329.63].forEach((freq, idx) => {
-        const osc = ctx.createOscillator();
-        const g = ctx.createGain();
-        osc.type = idx < 2 ? 'sine' : 'triangle';
-        osc.frequency.value = freq;
-        g.gain.setValueAtTime(0.0001, t0 + 4.4);
-        g.gain.linearRampToValueAtTime(0.022 / (idx + 1), t0 + 6.9);
-        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 10.1);
-        osc.connect(g).connect(ctx.destination);
-        osc.start(t0 + 4.4);
-        osc.stop(t0 + 10.2);
-        soundNodes.push(() => osc.stop());
-      });
-    } catch {}
-  }
-
-  window.playBaptism = (el, opts = {}) => {
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    el.classList.remove('play');
-    void el.offsetWidth;
-    el.classList.add('play');
-    if (opts.withSound) playSound();
-  };
 })();
