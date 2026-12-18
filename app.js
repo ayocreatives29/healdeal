@@ -1,5 +1,7 @@
 'use strict';
-/* HealDeal: a private place to pray, remember lessons and heal.
+/* Divine Life (formerly HealDeal): a private place to meditate, pray, remember lessons and heal.
+   Two tabs: Today and Meditation. Pray, Lessons, Heal and Journal are reached from Today.
+   The storage key stays 'healdeal.v1' so everything already on the phone carries over.
    Everything personal lives on this phone (localStorage). The lessons arrive
    encrypted in content.enc.json and are unlocked once with the passcode.
    Evidence-based psychotherapy tools load from therapy.js and merge at runtime
@@ -34,10 +36,19 @@ const ICON = {
 /* ---------------- State ---------------- */
 function loadState() { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch { return {}; } }
 const S = loadState();
+const systemDark = matchMedia('(prefers-color-scheme: dark)');
+function applyTheme() {
+  const dark = S.appearance === 'dark' || (S.appearance !== 'light' && systemDark.matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  $('#themeColor').content = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+}
+systemDark.addEventListener('change', applyTheme);
+applyTheme();
 const DEFAULTS = {
   journal: [], prayerLog: {}, prayedDays: [], translations: {}, trView: {}, ticks: {}, lessonEdits: {}, userLessons: [],
   checklist: {}, drafts: {}, steps: [], relisten: '', lessonsTab: 'lessons', lockOnOpen: false,
   prayerEdits: {}, userPrayers: [], checkins: [], healFilter: 'all', journalFilter: 'all', prayMins: 10,
+  anointed: {}, medTheme: 'all',
   reminders: { morning: { on: true, time: '07:00' }, evening: { on: true, time: '21:00' } },
 };
 for (const [k, v] of Object.entries(DEFAULTS)) if (S[k] === undefined) S[k] = structuredClone(v);
@@ -46,7 +57,7 @@ function save() {
   clearTimeout(saveTimer);
   if (wiped) return;
   try { localStorage.setItem(STORE, JSON.stringify(S)); }
-  catch { toast('HealDeal couldn’t save. Free up some space on your phone, then try again.'); }
+  catch { toast('Divine Life couldn’t save. Free up some space on your phone, then try again.'); }
 }
 function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(save, 400); }
 
@@ -100,7 +111,7 @@ function greeting(d = new Date()) {
 
 /* ---------------- Helpers ---------------- */
 function toast(msg) {
-  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  const t = $('#toast'); t.dataset.route = location.hash; t.textContent = msg; t.classList.add('show');
   clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2800);
 }
 function verse(key) { return C?.verses?.[key] || TH.VERSES[key]; }
@@ -137,7 +148,7 @@ function todayTicks() {
 }
 function prayerMs() { return (S.prayMins || 10) * 60e3; }
 function prayerHtml(p, ticked) {
-  const refLink = (r) => `<a href="${bgUrl(r)}" target="_blank" rel="noopener">${esc(r)}</a>`;
+  const refLink = (r) => `<a href="${bgUrl(r)}" target="_blank" rel="noopener noreferrer">${esc(r)}</a>`;
   const showVerses = p.verses.length && p.ref === p.origRef;
   const mins = S.prayMins || 10;
   return `<article class="prayer" data-id="${esc(p.id)}">
@@ -275,8 +286,8 @@ function paras(arr) { return (arr || []).map((p) => `<p>${esc(p)}</p>`).join('')
 function splitParas(text) { return text.split(/\n\s*\n|\n/).map((s) => s.trim()).filter(Boolean); }
 function bgUrl(ref) { return `https://www.biblegateway.com/passage/?search=${encodeURIComponent(ref.replace('–', '-'))}&version=ESV;NIV;NASB`; }
 function addJournal(entry) { S.journal.unshift({ id: uid(), date: new Date().toISOString(), ...entry }); }
-function pageTop(title, { back, lede, right = '' } = {}) {
-  return `<header class="top"><div class="top-row">${back ? `<a class="back" href="${back}">${ICON.back}Back</a>` : '<span></span>'}${right}</div>
+function pageTop(title, { back, backLabel = 'Back', lede, right = '' } = {}) {
+  return `<header class="top"><div class="top-row">${back ? `<a class="back" href="${back}">${ICON.back}${esc(backLabel)}</a>` : '<span></span>'}${right}</div>
     ${title ? `<h1 class="title">${esc(title)}</h1>` : ''}${lede ? `<p class="lede">${lede}</p>` : ''}</header>`;
 }
 function download(name, text, type) {
@@ -298,24 +309,26 @@ async function boot() {
 function renderOffline() {
   const v = $('#view');
   v.innerHTML = `<div class="gate" id="gate"><div class="sky-lamp"></div><div class="gate-inner">
-    <h1>HealDeal</h1><p>Connect to the internet once so HealDeal can unlock your lessons. After that it works offline.</p>
+    <h1>Divine Life</h1><p>Connect to the internet once so Divine Life can unlock your lessons. After that it works offline.</p>
     <button class="btn lamp block" id="retry">Try again</button></div></div>`;
   paintSky($('#gate'));
   $('#retry').onclick = () => location.reload();
 }
 
 function renderGate(mode) {
+  clearTimers();
+  window.depthScan?.(null);
   $('#tabbar').hidden = true; document.body.classList.add('focus');
   const v = $('#view');
   const copy = {
-    first: 'Enter your passcode to unlock your lessons on this phone. You only need to do this once.',
-    lock: 'Enter your passcode to open HealDeal.',
+    first: 'Enter your passcode to unlock your lessons on this device. You only need to do this once.',
+    lock: 'Enter your passcode to open Divine Life.',
     update: 'Your lessons have been updated. Enter your passcode to unlock the new version.',
   }[mode];
   const showTip = mode === 'first' && navigator.standalone === false;
   v.innerHTML = `<div class="gate" id="gate"><div class="sky-lamp"></div><div class="gate-inner">
-    <h1>HealDeal</h1><p>${copy}</p>
-    ${showTip ? `<p class="tip"><strong>Add HealDeal to your Home Screen first.</strong> Tap the Share button in Safari, then <em>Add to Home Screen</em>. Open it from there and unlock it, so your lessons are saved in the app.</p>` : ''}
+    <h1>Divine Life</h1><p>${copy}</p>
+    ${showTip ? `<p class="tip"><strong>Add Divine Life to your Home Screen first.</strong> Tap the Share button in Safari, then <em>Add to Home Screen</em>. Open it from there and unlock it, so your lessons are saved in the app.</p>` : ''}
     <form id="unlock" autocomplete="off">
       <input type="password" id="pass" placeholder="Passcode" aria-label="Passcode" autocomplete="current-password" enterkeyhint="go" required>
       <button class="btn lamp block" id="go">Unlock</button>
@@ -334,12 +347,13 @@ function renderGate(mode) {
     try {
       const content = await decrypt(enc, $('#pass').value);
       if (mode !== 'lock') { C = content; S.content = content; S.enc = ENC; S.encVersion = ENC.version; save(); }
-      unlocked = true; startApp();
-      if (mode === 'update') toast('Your lessons are up to date');
     } catch {
-      err.textContent = 'That passcode didn’t unlock HealDeal. Check it and try again.';
+      err.textContent = 'That passcode didn’t unlock Divine Life. Check it and try again.';
       err.hidden = false; go.disabled = false; go.textContent = 'Unlock'; $('#pass').select();
+      return;
     }
+    unlocked = true; startApp();
+    if (mode === 'update') toast('Your lessons are up to date');
   };
 }
 
@@ -355,17 +369,19 @@ function startApp() {
   document.body.classList.remove('focus');
   $('#tabbar').hidden = false;
   window.onhashchange = route;
-  if (!location.hash) location.replace('#/today');
+  if (!location.hash) history.replaceState(null, '', '#/today');
   route();
 }
 
 /* ---------------- Router ---------------- */
 function route() {
+  if ($('#toast').dataset.route !== location.hash) $('#toast').classList.remove('show');
   if (!C || (S.lockOnOpen && !unlocked)) return;
   clearTimers();
   const [tab = 'today', id] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
   document.body.classList.toggle('focus', tab === 'heal' && !!id);
-  $$('#tabbar a').forEach((a) => a.toggleAttribute('aria-current', a.dataset.tab === (tab === 'settings' ? 'today' : tab)));
+  // Only Today and Meditation are tabs; Pray, Lessons, Heal, Journal and Settings live under Today.
+  $$('#tabbar a').forEach((a) => a.toggleAttribute('aria-current', a.dataset.tab === (tab === 'meditate' ? 'meditate' : 'today')));
   $$('#tabbar a[aria-current]').forEach((a) => a.setAttribute('aria-current', 'page'));
   const v = $('#view');
   const views = {
@@ -374,10 +390,12 @@ function route() {
     lessons: (el) => viewLessons(el, id),
     heal: id ? (el) => viewExercise(el, id) : viewHeal,
     journal: id === 'new' ? viewNewEntry : id ? (el) => viewEntry(el, id) : viewJournal,
+    meditate: viewMeditate,
   };
   v.innerHTML = '';
   (views[tab] || viewToday)(v);
   window.scrollTo(0, 0);
+  window.depthScan?.(v);
 }
 
 /* ---------------- Today ---------------- */
@@ -490,6 +508,90 @@ function bindCheckinButtons(card) {
   });
 }
 
+/* ---------------- Meditation ----------------
+   The daily anointing (head, hands, legs) and Pastor Poju Oyemade's and Pastor Chris Oyakhilome's
+   teachings on meditation, with one-tap times for the parts on God's promises, visualising them,
+   and a continuous flow of thoughts and images. Content lives in meditation.js. */
+const MED = window.DIVINE_MEDITATION || { anointing: [], themes: {}, preachers: [] };
+function declarations(i) {
+  return S.declarations?.[i] || MED.anointing[i].say;
+}
+const MORE = [
+  { href: '#/pray', label: 'Pray', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c1.8 2.2 2.6 3.8 2.6 5.2A2.6 2.6 0 0 1 12 10.8a2.6 2.6 0 0 1-2.6-2.6C9.4 6.8 10.2 5.2 12 3Z"/><path d="M9.5 13.5h5V21h-5zM7 21h10"/></svg>' },
+  { href: '#/lessons', label: 'Lessons', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C10 5 7.2 4.5 4 4.8v13.4c3.2-.3 6 .2 8 1.7 2-1.5 4.8-2 8-1.7V4.8c-3.2-.3-6 .2-8 1.7ZM12 6.5v13.4"/></svg>' },
+  { href: '#/heal', label: 'Heal', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.5-4.4-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.5 10c0 5.6-7.5 10-7.5 10Z"/><path d="m12 7.4-1.2 3.4 2.4 1.6-1.2 3.6"/></svg>' },
+  { href: '#/journal', label: 'Journal', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 4.5l4 4L9 19H5v-4L15.5 4.5ZM13.5 6.5l4 4"/></svg>' },
+];
+const DROP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2c3.3 4.2 5.4 7.4 5.4 10.1a5.4 5.4 0 0 1-10.8 0c0-2.7 2.1-5.9 5.4-10.1Z"/><path d="M9.6 14.2a2.6 2.6 0 0 0 2.2 2.4"/></svg>';
+const PLAY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>';
+// Open a little before the moment, so the sentence isn't cut off.
+const ytUrl = (id, at) => `https://www.youtube.com/watch?v=${encodeURIComponent(id)}${at ? `&t=${Math.max(0, at - 5)}s` : ''}`;
+const clock = (s) => (s >= 3600 ? `${Math.floor(s / 3600)}:${pad(Math.floor(s / 60) % 60)}` : `${Math.floor(s / 60)}`) + `:${pad(s % 60)}`;
+const anointedToday = () => new Set(S.anointed[dkey()] || []);
+
+function anointTodayCardHtml() {
+  const done = anointedToday(), all = MED.anointing.length;
+  if (!all) return '';
+  const n = MED.anointing.filter((a) => done.has(a.part)).length;
+  return `<a class="card anoint-today${n === all ? ' complete' : ''}" href="#/meditate">
+    <span class="anoint-drop">${DROP}</span>
+    <span class="grow"><span class="eyebrow" style="display:block">Daily meditation</span>
+      <span class="h3" style="display:block;margin:0">${n === all ? 'Anointed today. Amen.' : n ? `Anointed ${n} of ${all}` : 'Anoint your head, hands and legs'}</span>
+      <span class="meta">${n === all ? 'Read the teachings' : n ? 'Continue your meditation' : 'Begin your daily practice'}</span></span>${ICON.chev}</a>`;
+}
+
+function viewMeditate(v) {
+  const done = anointedToday();
+  const theme = MED.themes[S.medTheme] ? S.medTheme : 'all';
+  const days = Object.values(S.anointed).filter((x) => x.length === MED.anointing.length).length;
+  const chip = (s, [at, th, label]) => `<a class="mchip t-${th}" href="${ytUrl(s.id, at)}" target="_blank" rel="noopener noreferrer">${PLAY}<b>${clock(at)}</b> ${esc(label)}</a>`;
+  const sermonHtml = (s) => {
+    const marks = (s.marks || []).filter((m) => theme === 'all' || m[1] === theme);
+    if (theme !== 'all' && !marks.length) return '';
+    return `<article class="sermon">
+      <a class="sermon-head" href="${ytUrl(s.id)}" target="_blank" rel="noopener noreferrer">
+        <span class="tthumb"><span class="tplay">${PLAY}</span></span>
+        <span class="tbody"><span class="h3">${esc(s.title)}</span><span class="meta">${esc(s.len)}${s.source ? ` · ${esc(s.source)}` : ''}</span></span></a>
+      ${marks.length ? `<div class="mchips">${marks.map((m) => chip(s, m)).join('')}</div>` : ''}
+    </article>`;
+  };
+  v.innerHTML = pageTop('Meditation', { lede: 'As you anoint yourself, speak each prayer aloud.' }) + `<div class="page">
+    <section class="anoint" aria-label="Daily anointing">
+      <p class="eyebrow">Daily meditation · ${done.size === MED.anointing.length ? 'done today' : `${MED.anointing.filter((a) => done.has(a.part)).length} of ${MED.anointing.length}`}</p>
+      ${MED.anointing.map((a, i) => `<div style="--k:${i}" class="anoint-step${done.has(a.part) ? ' on' : ''}">
+        <span class="anoint-n">${i + 1}</span>
+        <div class="grow"><h2 class="h3">${esc(a.title)}</h2>
+          ${declarations(i).map((line) => `<p class="declare">${esc(line)}</p>`).join('')}
+          <button class="pray-tick anoint-tick" data-part="${esc(a.part)}" aria-pressed="${done.has(a.part)}"><span class="ring">${ICON.tick}</span>${done.has(a.part) ? 'Done' : 'Tick when done'}</button>
+        </div></div>`).join('')}
+      ${days ? `<p class="tally" style="margin:6px 0 0">You have completed the anointing on ${days} ${days === 1 ? 'day' : 'days'}.</p>` : ''}
+    </section>
+
+    <h2 class="section-h">Teachings on meditation</h2>
+    <p class="lede mlede">Tap a time to open the sermon right at that point.</p>
+    <div class="seg mseg" role="group" aria-label="Show">
+      <button data-th="all" aria-pressed="${theme === 'all'}">All</button>
+      ${Object.entries(MED.themes).map(([k, t]) => `<button data-th="${k}" aria-pressed="${theme === k}" class="t-${k}">${esc({ promise: 'Promises', visual: 'Visualising', flow: 'Flow' }[k] || t.label)}</button>`).join('')}
+    </div>
+    <div class="mkey">${Object.entries(MED.themes).map(([k, t]) => `<span class="t-${k}"><i></i>${esc(t.label)}</span>`).join('')}</div>
+    ${MED.preachers.map((p) => {
+      const items = p.sermons.map(sermonHtml).join('');
+      return items ? `<h3 class="preacher">${esc(p.name)}</h3><p class="small muted preacher-note">${esc(p.note)}</p>${items}` : '';
+    }).join('')}
+    <p class="tally">Times come from each video’s YouTube transcript. Videos open on YouTube.</p>
+  </div>`;
+  $$('.anoint-tick', v).forEach((b) => b.onclick = () => {
+    const k = dkey(), set = new Set(S.anointed[k] || []), part = b.dataset.part;
+    set.has(part) ? set.delete(part) : set.add(part);
+    S.anointed[k] = [...set]; save();
+    const y = window.scrollY; route(); window.scrollTo(0, y);
+    if (set.size === MED.anointing.length) toast('Anointed today. Amen.');
+    $$('.anoint-tick').find((el) => el.dataset.part === part)?.focus({ preventScroll: true });
+  });
+  $$('.mseg button', v).forEach((b) => b.onclick = () => { S.medTheme = b.dataset.th; save(); const y = window.scrollY; route(); window.scrollTo(0, y); });
+}
+
+let baptismSeen = false;
 function viewToday(v) {
   const n = dayIndex();
   const st = C.statements[n % C.statements.length];
@@ -500,16 +602,26 @@ function viewToday(v) {
   const days = S.prayedDays.length;
   const prayedToday = S.prayedDays.includes(dkey());
   v.innerHTML = `
-    <header class="sky" id="sky">
-      <div class="sky-lamp"></div><div class="sky-water"><div class="sky-glint"></div></div>
-      <div class="sky-text"><p class="sky-date">${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-      <h1 class="sky-greet">${esc(greeting())}</h1></div>
+    <header class="sky baptism" id="sky">
+      ${window.baptismSceneSvg ? window.baptismSceneSvg() : '<div class="sky-lamp"></div><div class="sky-water"><div class="sky-glint"></div></div>'}
+      <div class="masthead"><span class="brand">${$('#tabbar svg').outerHTML}Divine Life</span>
       <a class="icon-btn sky-gear" href="#/settings" aria-label="Settings">${ICON.gear}</a>
+      <button class="icon-btn bap-replay" type="button" aria-label="Watch the baptism again"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12a7 7 0 1 0 2.1-5"/><path d="M5 4.5V9h4.5"/></svg></button>
+      </div>
+      <p class="bap-word">“This is my beloved Son, with whom I am well pleased.”<span>Matthew 3:17</span></p>
     </header>
-    <div class="page">
+    <div class="page today-page">
       ${updateBanner('Your lessons have been updated.')}
+      <div class="welcome">
+      <div class="hello"><p class="hello-date">${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+      <h1 class="hello-greet">${esc(greeting())}</h1></div>
       <section class="card word"><p class="eyebrow">Today’s word</p>
         <p class="word-text">${esc(st.text)}</p>${st.ref ? `<p class="ref">${esc(st.ref)}</p>` : ''}</section>
+      ${anointTodayCardHtml()}
+      <nav class="more-grid" aria-label="More in Divine Life">
+        ${MORE.map((m) => `<a class="more-tile" href="${m.href}">${m.icon}<span>${m.label}</span></a>`).join('')}
+      </nav>
+      </div>
       ${checkinCardHtml()}
       <div class="quick">
         <a class="btn ember" href="#/heal/hurting">I’m hurting right now</a>
@@ -535,6 +647,14 @@ function viewToday(v) {
     </div>`;
   paintSky($('#sky'));
   timers.push(setInterval(() => $('#sky') && paintSky($('#sky')), 60e3));
+  // The baptism plays the first time Today opens each time the app is opened; after that it rests on
+  // the final scene (light and dove). Tap the scene, or the replay button, to watch it again.
+  const sky = $('#sky');
+  if (window.playBaptism) {
+    if (!baptismSeen) window.playBaptism(sky);
+    baptismSeen = true;
+    sky.onclick = (e) => { if (!e.target.closest('.sky-gear')) window.playBaptism(sky); };
+  }
   bindUpdate(v);
   bindCheckinCard(v);
 }
@@ -554,7 +674,7 @@ function viewPrayers(v) {
   const ticked = new Set(done.prayers || []);
   const prayedToday = (S.prayerLog.prayers || []).includes(today);
   const curMins = S.prayMins || 10;
-  v.innerHTML = pageTop('Pray', { lede: 'Pray each one aloud. Tick it as you pray.' }) + `<div class="page">
+  v.innerHTML = pageTop('Pray', { back: '#/today', backLabel: 'Today', lede: 'Pray each one aloud. Tick it as you pray.' }) + `<div class="page">
     ${praySeg('prayers')}
     ${updateBanner('New prayers are ready. Unlock the update to see them.')}
     <div class="dur-row" role="group" aria-label="Prayer timer length">
@@ -593,7 +713,7 @@ function viewPrayers(v) {
   };
 }
 function viewPray(v) {
-  v.innerHTML = pageTop('Pray', { lede: 'Pray through each passage. Tick each prompt as you pray it.' }) + `<div class="page list">
+  v.innerHTML = pageTop('Pray', { back: '#/today', backLabel: 'Today', lede: 'Pray through each passage. Tick each prompt as you pray it.' }) + `<div class="page list">
     ${updateBanner('New prayers are ready. Unlock the update to see them.')}
     ${praySeg('passages')}
     ${C.scriptures.map((s) => {
@@ -628,7 +748,7 @@ function viewScripture(v, id) {
       <button data-view="mine" aria-pressed="${view === 'mine'}">${esc(tr.label)}</button></div>` : ''}
     <div class="verses">${versesHtml}</div>
     <p class="attrib">${view === 'mine' ? `${esc(tr.label)} · pasted by you` : 'World English Bible · public domain'}</p>
-    <div class="btn-row" style="margin:0 0 14px"><a class="btn block" href="${bgUrl(sc.ref)}" target="_blank" rel="noopener">Read in ESV, NIV and NASB</a></div>
+    <div class="btn-row" style="margin:0 0 14px"><a class="btn block" href="${bgUrl(sc.ref)}" target="_blank" rel="noopener noreferrer">Read in ESV, NIV and NASB</a></div>
     <details class="paste"><summary>${tr?.text ? 'Change your pasted translation' : 'Keep your own translation here'}</summary>
       <p class="small muted">Copy the passage from your Bible app and paste it below. It stays on this phone.</p>
       <label class="field"><span>Translation</span><select id="trLabel">${['ESV', 'NIV', 'NASB', 'Other'].map((o) => `<option${tr?.label === o ? ' selected' : ''}>${o}</option>`).join('')}</select></label>
@@ -704,7 +824,7 @@ function viewLessons(v, openId) {
         <span>${esc(c.text)}${c.lesson ? `<a class="why link" href="#/lessons/${c.lesson}">Why this matters</a>` : ''}</span></label>`).join('') +
       `<button class="btn ghost block" id="clearChecks">Clear all ticks</button>`;
   }
-  v.innerHTML = pageTop('Lessons', { lede: 'What you have learnt, so you can be wise next time.' }) + `<div class="page">
+  v.innerHTML = pageTop('Lessons', { back: '#/today', backLabel: 'Today', lede: 'What you have learnt, so you can be wise next time.' }) + `<div class="page">
     <div class="seg" role="group" aria-label="View"><button data-t="lessons" aria-pressed="${tab === 'lessons'}">Lessons</button><button data-t="next" aria-pressed="${tab === 'next'}">Next time</button></div>
     ${body}</div>`;
 
@@ -807,7 +927,7 @@ function viewHeal(v) {
   }).join('');
 
   const steps = S.steps;
-  v.innerHTML = pageTop('Heal', { lede: 'Evidence-based tools for naming emotion, calming your body, forgiving, and moving forward.' }) + `<div class="page">
+  v.innerHTML = pageTop('Heal', { back: '#/today', backLabel: 'Today', lede: 'Evidence-based tools for naming emotion, calming your body, forgiving, and moving forward.' }) + `<div class="page">
     <div class="filter-bar" role="group" aria-label="Filter healing tools">
       <button type="button" class="pill-btn" data-f="all" aria-pressed="${filter === 'all'}">All (${all.length})</button>
       ${TH.CATEGORIES.map((c) => `<button type="button" class="pill-btn" data-f="${esc(c.id)}" aria-pressed="${filter === c.id}">${esc(c.name)}</button>`).join('')}
@@ -1469,7 +1589,7 @@ function viewJournal(v) {
     }).join('')}</div>`).join('');
   };
 
-  v.innerHTML = pageTop('Journal', { right: '<a class="btn primary" href="#/journal/new" style="min-height:38px;padding:0 14px">New entry</a>' }) + `<div class="page">
+  v.innerHTML = pageTop('Journal', { back: '#/today', backLabel: 'Today', right: '<a class="btn primary" href="#/journal/new" style="min-height:38px;padding:0 14px">New entry</a>' }) + `<div class="page">
     ${journalInsightsHtml()}
     ${S.journal.length ? `<div class="search-box">${ICON.search}<input type="search" id="jSearch" placeholder="Search journal…" aria-label="Search journal" value="${esc(journalQuery)}"></div>
       <div class="filter-bar" role="group" aria-label="Filter journal">${filters.map(([k, lbl]) =>
@@ -1543,29 +1663,40 @@ function ics() {
     label = icsText(label); line = icsText(line);
     return ['BEGIN:VEVENT', `UID:healdeal-${key}-${stamp}@healdeal`, `DTSTAMP:${stamp}`,
       `DTSTART:${ymd}T${r.time.replace(':', '')}00`, 'DURATION:PT10M', 'RRULE:FREQ=DAILY',
-      `SUMMARY:${label}`, `DESCRIPTION:${line} Open HealDeal: ${app}`, `URL:${app}`,
+      `SUMMARY:${label}`, `DESCRIPTION:${line} Open Divine Life: ${app}`, `URL:${app}`,
       'BEGIN:VALARM', 'TRIGGER:PT0M', 'ACTION:DISPLAY', `DESCRIPTION:${label}`, 'END:VALARM', 'END:VEVENT'].join('\r\n') + '\r\n';
   };
-  return 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//HealDeal//EN\r\nCALSCALE:GREGORIAN\r\n'
-    + ev('morning', 'Pray with HealDeal', 'Time to pray through today’s scripture.')
-    + ev('evening', 'Evening reflection with HealDeal', 'Take a moment to pray, forgive and write.')
+  return 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Divine Life//EN\r\nCALSCALE:GREGORIAN\r\n'
+    + ev('morning', 'Meditate with Divine Life', 'Time to anoint, meditate and pray.')
+    + ev('evening', 'Evening reflection with Divine Life', 'Take a moment to pray, forgive and write.')
     + 'END:VCALENDAR\r\n';
 }
 function viewSettings(v) {
   const r = S.reminders;
-  v.innerHTML = pageTop('Settings', { back: '#/today' }) + `<div class="page">
+  v.innerHTML = pageTop('Settings', { back: '#/today', backLabel: 'Today' }) + `<div class="page">
+    <h2 class="section-h">Appearance</h2>
+    <div class="seg" role="group" aria-label="Appearance">
+      ${['system', 'light', 'dark'].map((mode) => `<button data-mode="${mode}" aria-pressed="${(S.appearance || 'system') === mode}">${mode[0].toUpperCase() + mode.slice(1)}</button>`).join('')}
+    </div>
+    <h2 class="section-h">Meditation</h2>
+    <div class="card">
+      <p class="small">Use your own anointing declarations on this device. Choose your private declarations.json file.</p>
+      <button class="btn block" id="chooseWords">${S.declarations ? 'Replace my declarations' : 'Import my declarations'}</button>
+      <input type="file" id="words" accept="application/json,.json" hidden>
+      <button class="btn ghost block" id="resetWords"${S.declarations ? '' : ' hidden'}>Use the default prayers</button>
+    </div>
     <h2 class="section-h">Daily reminders to pray</h2>
     <div class="card">
       ${['morning', 'evening'].map((k) => `<div class="switch" style="margin-bottom:10px"><label for="on-${k}" style="flex:1">${k === 'morning' ? 'Morning prayer' : 'Evening reflection'}</label>
         <input type="time" id="t-${k}" value="${r[k].time}" style="width:auto;padding:8px 10px" aria-label="${k} time">
         <input type="checkbox" id="on-${k}"${r[k].on ? ' checked' : ''}></div>`).join('')}
       <button class="btn primary block" id="ics" style="margin-top:6px">Add reminders to Calendar</button>
-      <p class="small muted" style="margin:10px 0 0">Open the file and tap <strong>Add All</strong>. Your iPhone Calendar will then remind you every day. If you change the times, delete the old HealDeal events in Calendar and add the new ones.</p>
+      <p class="small muted" style="margin:10px 0 0">Open the file and tap <strong>Add All</strong>. Your iPhone Calendar will then remind you every day. If you change the times, delete the old HealDeal or Divine Life events in Calendar and add the new ones.</p>
     </div>
 
     <h2 class="section-h">Privacy</h2>
     <div class="card">
-      <label class="switch"><span>Ask for my passcode when I open HealDeal</span><input type="checkbox" id="lock"${S.lockOnOpen ? ' checked' : ''}></label>
+      <label class="switch"><span>Ask for my passcode when I open Divine Life</span><input type="checkbox" id="lock"${S.lockOnOpen ? ' checked' : ''}></label>
       <p class="small muted" style="margin:8px 0 0">Your journal, check-ins, prayers and edits are stored only on this phone. Nothing you write is sent anywhere.</p>
     </div>
 
@@ -1577,27 +1708,47 @@ function viewSettings(v) {
     </div>
 
     <h2 class="section-h">Evidence-based healing tools</h2>
-    <div class="card"><p class="small" style="margin:0">HealDeal pairs scripture and personal wisdom with renowned clinical tools: Affect Labeling &amp; Emotion-Focused Therapy (EFT), Somatic Body Mapping, Cyclic Physiological Sighing (Stanford RCT), EMDR Butterfly Hug, RAIN Mindfulness &amp; Self-Compassion, Pennebaker Expressive Writing, Acceptance &amp; Commitment Therapy (ACT), Internal Family Systems (IFS), Worthington’s REACH Forgiveness, Gestalt Empty Chair, CBT Thought Records, and DBT TIPP / Window of Tolerance. These support personal reflection and do not replace professional medical or crisis care.</p></div>
+    <div class="card"><p class="small" style="margin:0">Divine Life pairs scripture and personal wisdom with renowned clinical tools: Affect Labeling &amp; Emotion-Focused Therapy (EFT), Somatic Body Mapping, Cyclic Physiological Sighing (Stanford RCT), EMDR Butterfly Hug, RAIN Mindfulness &amp; Self-Compassion, Pennebaker Expressive Writing, Acceptance &amp; Commitment Therapy (ACT), Internal Family Systems (IFS), Worthington’s REACH Forgiveness, Gestalt Empty Chair, CBT Thought Records, and DBT TIPP / Window of Tolerance. These support personal reflection and do not replace professional medical or crisis care.</p></div>
 
     <h2 class="section-h">About the scripture</h2>
-    <div class="card"><p class="small" style="margin:0">Scripture in HealDeal is from the World English Bible, which is in the public domain. On any passage, tap <strong>Read in ESV, NIV and NASB</strong> to read your translations side by side, or paste your favourite translation in to keep it in the app.</p></div>
+    <div class="card"><p class="small" style="margin:0">Scripture in Divine Life’s prayers is from the World English Bible, which is in the public domain. On any passage, tap <strong>Read in ESV, NIV and NASB</strong> to read your translations side by side, or paste your favourite translation in to keep it in the app.</p></div>
 
     <h2 class="section-h">Start again</h2>
     <div class="card"><button class="btn ember block" id="wipe">Remove everything from this phone</button></div>
   </div>`;
 
+  $$('[data-mode]', v).forEach((b) => b.onclick = () => {
+    S.appearance = b.dataset.mode;
+    applyTheme(); save();
+    $$('[data-mode]', v).forEach((el) => el.setAttribute('aria-pressed', el === b));
+  });
+  $('#chooseWords').onclick = () => $('#words').click();
+  $('#resetWords').onclick = () => { delete S.declarations; save(); route(); };
+  $('#words').onchange = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      if (file.size > 32768) throw Error();
+      const words = JSON.parse(await file.text());
+      if (!Array.isArray(words) || words.length !== MED.anointing.length ||
+          !words.every(lines => Array.isArray(lines) && lines.length &&
+            lines.every(line => typeof line === 'string' && line.trim()))) throw Error();
+      S.declarations = words;
+      save(); location.hash = '#/meditate';
+    } catch { e.target.value = ''; toast('Choose a declarations.json file with prayers for head, hands and legs.'); }
+  };
   for (const k of ['morning', 'evening']) {
     $('#t-' + k).onchange = (e) => { r[k].time = e.target.value || r[k].time; save(); };
     $('#on-' + k).onchange = (e) => { r[k].on = e.target.checked; save(); };
   }
   $('#ics').onclick = () => {
     if (!r.morning.on && !r.evening.on) { toast('Turn on at least one reminder first.'); return; }
-    download('HealDeal reminders.ics', ics(), 'text/calendar');
+    download('Divine Life reminders.ics', ics(), 'text/calendar');
   };
-  $('#lock').onchange = (e) => { S.lockOnOpen = e.target.checked; unlocked = true; save(); toast(e.target.checked ? 'HealDeal will ask for your passcode' : 'Passcode lock turned off'); };
+  $('#lock').onchange = (e) => { S.lockOnOpen = e.target.checked; unlocked = true; save(); toast(e.target.checked ? 'Divine Life will ask for your passcode' : 'Passcode lock turned off'); };
   $('#exp').onclick = () => {
     const { content, enc, ...mine } = S;
-    download(`HealDeal backup ${dkey()}.json`, JSON.stringify({ healdealBackup: 1, saved: new Date().toISOString(), data: mine }, null, 1), 'application/json');
+    download(`Divine Life backup ${dkey()}.json`, JSON.stringify({ healdealBackup: 1, saved: new Date().toISOString(), data: mine }, null, 1), 'application/json');
   };
   $('#imp').onchange = async (e) => {
     const file = e.target.files[0]; if (!file) return;
@@ -1605,11 +1756,11 @@ function viewSettings(v) {
       const b = JSON.parse(await file.text());
       if (!b.healdealBackup || !b.data) throw new Error();
       if (!confirm(`Restore the backup from ${fmtDate(b.saved)}? It will replace your journal, prayers and edits on this phone.`)) return;
-      Object.assign(S, b.data); save(); toast('Backup restored'); location.hash = '#/today';
-    } catch { toast('That file isn’t a HealDeal backup. Choose a file saved from HealDeal.'); }
+      Object.assign(S, b.data); applyTheme(); save(); toast('Backup restored'); location.hash = '#/today';
+    } catch { toast('That file isn’t a Divine Life or HealDeal backup. Choose a file saved from the app.'); }
   };
   $('#wipe').onclick = () => {
-    if (!confirm('Remove all HealDeal data from this phone, including your journal? This can’t be undone. Save a backup first if you want to keep it.')) return;
+    if (!confirm('Remove all Divine Life data from this phone, including your journal? This can’t be undone. Save a backup first if you want to keep it.')) return;
     wiped = true; localStorage.removeItem(STORE); location.replace(location.pathname);
   };
 }
