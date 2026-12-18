@@ -46,7 +46,7 @@ systemDark.addEventListener('change', applyTheme);
 applyTheme();
 const DEFAULTS = {
   journal: [], prayerLog: {}, prayedDays: [], translations: {}, trView: {}, ticks: {}, lessonEdits: {}, userLessons: [],
-  checklist: {}, drafts: {}, steps: [], relisten: '', lessonsTab: 'lessons', lockOnOpen: false,
+  checklist: {}, drafts: {}, steps: [], relisten: '', lessonsTab: 'lessons', lockOnOpen: false, baptismSound: false,
   prayerEdits: {}, userPrayers: [], checkins: [], healFilter: 'all', journalFilter: 'all', prayMins: 10,
   anointed: {}, medTheme: 'all',
   reminders: { morning: { on: true, time: '07:00' }, evening: { on: true, time: '21:00' } },
@@ -65,7 +65,7 @@ let C = S.content || null;   // unlocked encrypted content (preserved untouched)
 let ENC = null;              // latest encrypted bundle from the server
 let unlocked = false;
 let timers = [];
-const clearTimers = () => { timers.forEach((t) => { clearInterval(t); clearTimeout(t); }); timers = []; };
+const clearTimers = () => { timers.forEach((t) => { clearInterval(t); clearTimeout(t); }); timers = []; window.stopBaptismSound?.(); };
 
 /* ---------------- Crypto (untouched format: healdeal-1) ---------------- */
 const ub64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
@@ -307,6 +307,9 @@ async function boot() {
 }
 
 function renderOffline() {
+  try { activeVT?.skipTransition(); } catch {}
+  activeVT = null; lastRoute = ''; lastTab = ''; pendingNav = '';
+  delete document.documentElement.dataset.nav;
   const v = $('#view');
   v.innerHTML = `<div class="gate" id="gate"><div class="sky-lamp"></div><div class="gate-inner">
     <h1>Divine Life</h1><p>Connect to the internet once so Divine Life can unlock your lessons. After that it works offline.</p>
@@ -316,6 +319,9 @@ function renderOffline() {
 }
 
 function renderGate(mode) {
+  try { activeVT?.skipTransition(); } catch {}
+  activeVT = null; lastRoute = ''; lastTab = ''; pendingNav = '';
+  delete document.documentElement.dataset.nav;
   clearTimers();
   window.depthScan?.(null);
   $('#tabbar').hidden = true; document.body.classList.add('focus');
@@ -343,10 +349,14 @@ function renderGate(mode) {
     e.preventDefault();
     const go = $('#go'), err = $('#err');
     go.disabled = true; go.textContent = 'Unlocking…'; err.hidden = true;
-    const enc = mode === 'lock' ? (S.enc || ENC) : ENC;
+    // A newly downloaded bundle can carry a changed passcode. Use the
+    // saved bundle only when no current one is available offline.
+    const enc = mode === 'lock' ? (ENC || S.enc) : ENC;
     try {
       const content = await decrypt(enc, $('#pass').value);
-      if (mode !== 'lock') { C = content; S.content = content; S.enc = ENC; S.encVersion = ENC.version; save(); }
+      if (mode !== 'lock' || enc.version !== S.encVersion) {
+        C = content; S.content = content; S.enc = enc; S.encVersion = enc.version; save();
+      }
     } catch {
       err.textContent = 'That passcode didn’t unlock Divine Life. Check it and try again.';
       err.hidden = false; go.disabled = false; go.textContent = 'Unlock'; $('#pass').select();
@@ -374,15 +384,34 @@ function startApp() {
 }
 
 /* ---------------- Router ---------------- */
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let lastRoute = '', lastTab = '', pendingNav = '', activeVT = null;
+
+window.flowToTab = function (hash, navKind) {
+  if (!hash || location.hash === hash) return;
+  pendingNav = navKind || '';
+  location.hash = hash;
+};
+
 function route() {
   if ($('#toast').dataset.route !== location.hash) $('#toast').classList.remove('show');
   if (!C || (S.lockOnOpen && !unlocked)) return;
   clearTimers();
-  const [tab = 'today', id] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
-  document.body.classList.toggle('focus', tab === 'heal' && !!id);
-  // Only Today and Meditation are tabs; Pray, Lessons, Heal, Journal and Settings live under Today.
-  $$('#tabbar a').forEach((a) => a.toggleAttribute('aria-current', a.dataset.tab === (tab === 'meditate' ? 'meditate' : 'today')));
-  $$('#tabbar a[aria-current]').forEach((a) => a.setAttribute('aria-current', 'page'));
+  const hashKey = location.hash || '#/today';
+  const [tab = 'today', id] = hashKey.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
+  const activeMain = tab === 'meditate' ? 'meditate' : 'today';
+  const sameRoute = hashKey === lastRoute;
+  let navKind = '';
+  if (pendingNav) {
+    navKind = pendingNav;
+    pendingNav = '';
+  } else if (lastRoute && !sameRoute) {
+    if (lastTab === 'today' && tab === 'meditate') navKind = 'forward';
+    else if (lastTab === 'meditate' && tab === 'today') navKind = 'back';
+    else if ((lastTab === 'today' || lastTab === 'meditate') && tab !== 'today' && tab !== 'meditate') navKind = 'drill-in';
+    else if (tab === 'today' || tab === 'meditate') navKind = 'drill-out';
+    else navKind = 'forward';
+  }
   const v = $('#view');
   const views = {
     today: viewToday, settings: viewSettings,
@@ -392,10 +421,38 @@ function route() {
     journal: id === 'new' ? viewNewEntry : id ? (el) => viewEntry(el, id) : viewJournal,
     meditate: viewMeditate,
   };
-  v.innerHTML = '';
-  (views[tab] || viewToday)(v);
-  window.scrollTo(0, 0);
-  window.depthScan?.(v);
+  const commit = () => {
+    document.body.classList.toggle('focus', tab === 'heal' && !!id);
+    // Only Today and Meditation are tabs; Pray, Lessons, Heal, Journal and Settings live under Today.
+    $('#tabbar').dataset.active = activeMain;
+    $$('#tabbar a').forEach((a) => (a.dataset.tab === activeMain ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
+    v.innerHTML = '';
+    (views[tab] || viewToday)(v);
+    $$('.flow-bridge-link', v).forEach((a) => {
+      a.onclick = (e) => {
+        e.preventDefault();
+        window.flowToTab(e.currentTarget.getAttribute('href'), 'flow-next');
+      };
+    });
+    lastRoute = hashKey;
+    lastTab = tab;
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    window.depthScan?.(v);
+  };
+  if (!sameRoute && lastRoute && !reducedMotion.matches && typeof document.startViewTransition === 'function') {
+    if (activeVT) try { activeVT.skipTransition(); } catch {}
+    document.documentElement.dataset.nav = navKind;
+    const vt = document.startViewTransition(commit);
+    activeVT = vt;
+    vt.finished.catch(() => {}).finally(() => {
+      if (activeVT === vt) {
+        activeVT = null;
+        delete document.documentElement.dataset.nav;
+      }
+    });
+  } else {
+    commit();
+  }
 }
 
 /* ---------------- Today ---------------- */
@@ -514,7 +571,7 @@ function bindCheckinButtons(card) {
    and a continuous flow of thoughts and images. Content lives in meditation.js. */
 const MED = window.DIVINE_MEDITATION || { anointing: [], themes: {}, preachers: [] };
 function declarations(i) {
-  return S.declarations?.[i] || MED.anointing[i].say;
+  return S.declarations?.[i] || C?.declarations?.[i] || MED.anointing[i].say;
 }
 const MORE = [
   { href: '#/pray', label: 'Pray', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c1.8 2.2 2.6 3.8 2.6 5.2A2.6 2.6 0 0 1 12 10.8a2.6 2.6 0 0 1-2.6-2.6C9.4 6.8 10.2 5.2 12 3Z"/><path d="M9.5 13.5h5V21h-5zM7 21h10"/></svg>' },
@@ -536,7 +593,7 @@ function anointTodayCardHtml() {
   return `<a class="card anoint-today${n === all ? ' complete' : ''}" href="#/meditate">
     <span class="anoint-drop">${DROP}</span>
     <span class="grow"><span class="eyebrow" style="display:block">Daily meditation</span>
-      <span class="h3" style="display:block;margin:0">${n === all ? 'Anointed today. Amen.' : n ? `Anointed ${n} of ${all}` : 'Anoint your head, hands and legs'}</span>
+      <span class="h3" style="display:block;margin:0">${n === all ? 'Anointed today. Amen.' : n ? `Anointed ${n} of ${all}` : 'Anoint your head, hands and leg'}</span>
       <span class="meta">${n === all ? 'Read the teachings' : n ? 'Continue your meditation' : 'Begin your daily practice'}</span></span>${ICON.chev}</a>`;
 }
 
@@ -579,6 +636,19 @@ function viewMeditate(v) {
       return items ? `<h3 class="preacher">${esc(p.name)}</h3><p class="small muted preacher-note">${esc(p.note)}</p>${items}` : '';
     }).join('')}
     <p class="tally">Times come from each video’s YouTube transcript. Videos open on YouTube.</p>
+    <section class="flow-bridge" data-flow-to="#/today" aria-label="Return to Today">
+      <div class="flow-bridge-head">
+        <p class="flow-eyebrow">Continue scrolling · Return to</p>
+        <span class="flow-icon" aria-hidden="true">${$('#tabbar [data-tab="today"] svg')?.outerHTML || ''}</span>
+      </div>
+      <h2 class="flow-title">Today</h2>
+      <p class="flow-sub">Return to the Jordan, Today’s word, Heart check-in and daily prayers.</p>
+      <div class="flow-meter" aria-hidden="true"><span></span></div>
+      <div class="flow-foot">
+        <span class="flow-hint">Keep scrolling down to flow back to Today</span>
+        <a class="flow-bridge-link" href="#/today">Return to Today <span aria-hidden="true">→</span></a>
+      </div>
+    </section>
   </div>`;
   $$('.anoint-tick', v).forEach((b) => b.onclick = () => {
     const k = dkey(), set = new Set(S.anointed[k] || []), part = b.dataset.part;
@@ -601,6 +671,13 @@ function viewToday(v) {
   const prs = prayersAll(), pr = prs.length ? prs[n % prs.length] : null;
   const days = S.prayedDays.length;
   const prayedToday = S.prayedDays.includes(dkey());
+  const medDone = anointedToday();
+  const medCount = MED.anointing.filter((a) => medDone.has(a.part)).length;
+  const medSummary = medCount === MED.anointing.length
+    ? 'Anointed today. Continue into the teachings on meditation.'
+    : medCount
+      ? `${medCount} of ${MED.anointing.length} declarations anointed. Continue your daily practice.`
+      : 'Speak your daily declarations and explore teachings on meditation.';
   v.innerHTML = `
     <header class="sky baptism" id="sky">
       ${window.baptismSceneSvg ? window.baptismSceneSvg() : '<div class="sky-lamp"></div><div class="sky-water"><div class="sky-glint"></div></div>'}
@@ -630,10 +707,10 @@ function viewToday(v) {
         <a class="btn" href="#/heal/forgive-other">Forgive</a>
         <a class="btn" href="#/journal/new">Write</a>
       </div>
-      <section class="card"><p class="eyebrow">Pray today</p>
+      <section class="card card-contrast"><p class="eyebrow">Pray today</p>
         <h2 class="h2">${esc(sc.ref)}</h2><p class="theme">${esc(sc.theme)}</p>
         <p class="scripture-snip">${esc(sc.verses[0].text)}${sc.verses.length > 1 ? ' …' : ''}</p>
-        <a class="btn primary block" href="#/pray/${sc.id}">Pray through it</a></section>
+        <a class="btn lamp block" href="#/pray/${sc.id}">Pray through it</a></section>
       ${pr ? `<section class="card"><p class="eyebrow">My prayer · ${esc(pr.ref || 'My prayer')}</p>
         <p class="prayer-text">${esc(pr.text)}</p>
         <a class="link" href="#/pray/prayers">Pray all ${prs.length} of my prayers</a></section>` : ''}
@@ -644,6 +721,19 @@ function viewToday(v) {
         ${weekRhythmHtml()}
         <p class="tally">${days ? `You’ve prayed on ${days} ${days === 1 ? 'day' : 'days'} so far${prayedToday ? ', including today' : ''}.` : 'The days you pray and show up will gather here.'}</p>
       </div>
+      <section class="flow-bridge" data-flow-to="#/meditate" aria-label="Continue to Meditation">
+        <div class="flow-bridge-head">
+          <p class="flow-eyebrow">Continue scrolling · Next tab</p>
+          <span class="flow-icon" aria-hidden="true">${DROP}</span>
+        </div>
+        <h2 class="flow-title">Meditation</h2>
+        <p class="flow-sub">${esc(medSummary)}</p>
+        <div class="flow-meter" aria-hidden="true"><span></span></div>
+        <div class="flow-foot">
+          <span class="flow-hint">Keep scrolling down to flow into Meditation</span>
+          <a class="flow-bridge-link" href="#/meditate">Open Meditation <span aria-hidden="true">→</span></a>
+        </div>
+      </section>
     </div>`;
   paintSky($('#sky'));
   timers.push(setInterval(() => $('#sky') && paintSky($('#sky')), 60e3));
@@ -653,7 +743,7 @@ function viewToday(v) {
   if (window.playBaptism) {
     if (!baptismSeen) window.playBaptism(sky);
     baptismSeen = true;
-    sky.onclick = (e) => { if (!e.target.closest('.sky-gear')) window.playBaptism(sky); };
+    sky.onclick = (e) => { if (!e.target.closest('.sky-gear')) window.playBaptism(sky, { withSound: !!S.baptismSound }); };
   }
   bindUpdate(v);
   bindCheckinCard(v);
@@ -1678,6 +1768,9 @@ function viewSettings(v) {
     <div class="seg" role="group" aria-label="Appearance">
       ${['system', 'light', 'dark'].map((mode) => `<button data-mode="${mode}" aria-pressed="${(S.appearance || 'system') === mode}">${mode[0].toUpperCase() + mode.slice(1)}</button>`).join('')}
     </div>
+    <div class="card" style="margin-top:10px">
+      <label class="switch"><span>Ambient river sound on baptism replay</span><input type="checkbox" id="bapSound"${S.baptismSound ? ' checked' : ''}></label>
+    </div>
     <h2 class="section-h">Meditation</h2>
     <div class="card">
       <p class="small">Use your own anointing declarations on this device. Choose your private declarations.json file.</p>
@@ -1722,6 +1815,7 @@ function viewSettings(v) {
     applyTheme(); save();
     $$('[data-mode]', v).forEach((el) => el.setAttribute('aria-pressed', el === b));
   });
+  $('#bapSound').onchange = (e) => { S.baptismSound = e.target.checked; save(); if (!e.target.checked) window.stopBaptismSound?.(); };
   $('#chooseWords').onclick = () => $('#words').click();
   $('#resetWords').onclick = () => { delete S.declarations; save(); route(); };
   $('#words').onchange = async (e) => {

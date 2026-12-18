@@ -1,6 +1,6 @@
 // Keeps Divine Life (formerly HealDeal) working offline. Bump VERSION whenever app files change.
-const VERSION = 'healdeal-10';
-const SHELL = ['./', 'jordan.webp', 'index.html', 'styles.css', 'therapy.js', 'meditation.js', 'baptism.js', 'depth.js', 'app.js', 'manifest.webmanifest', 'content.enc.json',
+const VERSION = 'healdeal-13';
+const SHELL = ['./', 'jordan.webp', 'support.webp', 'wipe.webp', 'dove.webp', 'shot2a.webp', 'shot2b.webp', 'shot2c.webp', 'shot3a.webp', 'shot3b.webp', 'index.html', 'styles.css', 'therapy.js', 'meditation.js', 'baptism.js', 'depth.js', 'app.js', 'manifest.webmanifest', 'content.enc.json',
   'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'];
 
 self.addEventListener('install', (e) => {

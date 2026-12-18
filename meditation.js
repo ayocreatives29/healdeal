@@ -1,23 +1,14 @@
 /* Divine Life: the Meditation tab's content.
-   Personal declarations stay on the device. For the public YouTube links,
+   Private declarations come from the owner’s local import or encrypted content. For the public YouTube links,
    each `marks` entry is [seconds into the video, theme, short label]. The times were found by
    reading each video's YouTube transcript for where the preacher speaks about seeking God's
    promises, visualising them, or a continuous flow (stream) of thoughts and images.
    Themes: 'promise' | 'visual' | 'flow'. */
 window.DIVINE_MEDITATION = {
   anointing: [
-    { part: 'head', title: 'Anoint your head', say: [
-      'Lord, quiet my thoughts. Help me recognise your voice today.',
-      'When I meet someone new, let me see them as you do.',
-    ] },
-    { part: 'hands', title: 'Anoint your hands', say: [
-      'Bless the work of my hands. Show me where I can help.',
-      'Let me give freely and receive with gratitude.',
-    ] },
-    { part: 'legs', title: 'Anoint your legs', say: [
-      'Guide my steps today. Give me the courage to follow you.',
-      'Help me make time for the people I meet along the way.',
-    ] },
+    { part: 'head', title: 'Anoint your head saying,', say: ['Open Settings to import your private declarations.'] },
+    { part: 'hands', title: 'Anoint your hands saying,', say: ['Open Settings to import your private declarations.'] },
+    { part: 'legs', title: 'Anoint your leg saying,', say: ['Open Settings to import your private declarations.'] },
   ],
   themes: {
     promise: { label: 'Seeking God’s promises' },
