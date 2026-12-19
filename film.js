@@ -1,16 +1,16 @@
 /* Today film. The poster and last frame are cacheable. Media requests stay
    separate so a browser can issue byte-range requests on iOS. */
 (() => {
-  const movie = 'media/baptism-film.mp4';
-  const ambience = 'media/baptism-sound.m4a';
-  const poster = 'media/baptism-poster.webp';
-  const still = 'media/baptism-final.webp';
+  const movie = 'media/heavens-opened.mp4';
+  const ambience = 'media/heavens-opened-sound.m4a';
+  const poster = 'media/heavens-opened-poster.webp';
+  const still = 'media/heavens-opened-final.webp';
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const seenKey = 'healdeal.baptism.lastDay';
   let lastDay, dispose;
   window.disposeBaptism = () => { dispose?.(); dispose = null; };
   window.baptismFilmHtml = () => `
-    <div class="film-stage" role="img" aria-label="John supports Jesus’s neck and arm as he lowers him backwards into the Jordan. A ripple spreads across the river. Jesus rises, the heavens open and a white dove hovers in the light above his head.">
+    <div class="film-stage" role="img" aria-label="At dawn, Jesus and John pray waist-deep in the Jordan. John lowers Jesus back into the river. Beneath the water, light falls through the stillness, and Jesus rises. The heavens open in gold, and a white dove comes down out of the light to hover above his head while the crowd on the bank kneels.">
       <div class="film-haze" aria-hidden="true"></div>
       <img class="film-still" src="${still}" alt="" fetchpriority="high">
     </div>
@@ -63,7 +63,7 @@
     if (image.complete && !image.naturalWidth) stillFallback();
     function sync() {
       if (!playing || !video) return;
-      host.classList.toggle('film-caption', video.currentTime >= 23.25);
+      host.classList.toggle('film-caption', video.currentTime >= 26);
       if (sound && sound.readyState >= 1 && Math.abs(sound.currentTime-video.currentTime)>.18)
         sound.currentTime=video.currentTime;
     }

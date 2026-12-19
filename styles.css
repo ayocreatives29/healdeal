@@ -1063,8 +1063,8 @@ html[data-nav="drill-out"]::view-transition-new(root) { animation: vtInLeft 280m
 .sky.baptism.film-static { cursor:default; }
 .film-stage, .film-reserve, .film-haze { position:absolute; inset:0; overflow:hidden; pointer-events:none; }
 .film-stage { top:var(--safe-t); transform:translateY(calc(var(--sp) * 4%)) scale(calc(1 + var(--sp) * .04)); }
-.film-haze { background:url('media/baptism-final.webp') center 56%/cover; filter:blur(30px) brightness(.55); transform:scale(1.2); }
-.film-active .film-haze { background-image:url('media/baptism-poster.webp'); }
+.film-haze { background:url('media/heavens-opened-final.webp') center 56%/cover; filter:blur(30px) brightness(.55); transform:scale(1.2); }
+.film-active .film-haze { background-image:url('media/heavens-opened-poster.webp'); }
 .film-stage video, .film-still {
   position:absolute; inset:0; margin:auto; height:100%; width:min(100%, max(310px, 50svh)); object-fit:cover; object-position:50% 50%;
   mask-image:linear-gradient(90deg,transparent,black 9%,black 91%,transparent);
