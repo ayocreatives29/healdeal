@@ -32,7 +32,7 @@ window.DIVINE_MEDITATION = {
         [1027, 'visual', 'He visualises himself'], [1863, 'promise', 'Meditating on a promise God gave you'],
         [3851, 'visual', 'Visualising the promise of God'], [3958, 'visual', 'Holding it in your imagination']] },
       { title: 'The Power of Focused Meditation', id: 'ikJqntMaMfs', len: '53 min', marks: [
-        [1155, 'promise', 'Knowledge that brings the promise to pass'], [1751, 'flow', 'An unbroken flow of thought'],
+        [1037, 'promise', 'A testimony: aloud, then in silence'], [1155, 'promise', 'Knowledge that brings the promise to pass'], [1751, 'flow', 'An unbroken flow of thought'],
         [2104, 'visual', 'See yourself respond differently'], [2483, 'promise', '“I have given you these promises”']] },
       { title: 'Mouth to Heart Connection in Meditation', id: 'KwEJodHF9D8', len: '50 min', marks: [
         [2157, 'promise', 'Abraham staggered not at the promise'], [2324, 'promise', 'Internalising God’s promises'],

@@ -323,6 +323,7 @@ function renderGate(mode) {
   activeVT = null; lastRoute = ''; lastTab = ''; pendingNav = '';
   delete document.documentElement.dataset.nav;
   clearTimers();
+  window.closeHomecoming?.(); window.closePractice?.();
   window.depthScan?.(null);
   $('#tabbar').hidden = true; document.body.classList.add('focus');
   const v = $('#view');
@@ -344,7 +345,7 @@ function renderGate(mode) {
   </div></div>`;
   paintSky($('#gate'));
   $('#pass').focus();
-  if (mode === 'update') $('#later').onclick = () => { unlocked = true; startApp(); };
+  if (mode === 'update') $('#later').onclick = () => { unlocked = true; if (location.hash === '#/meditate/homecoming') history.replaceState(null, '', '#/meditate'); startApp(); };
   $('#unlock').onsubmit = async (e) => {
     e.preventDefault();
     const go = $('#go'), err = $('#err');
@@ -401,6 +402,8 @@ function route() {
   const [tab = 'today', id] = hashKey.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
   const activeMain = tab === 'meditate' ? 'meditate' : 'today';
   const sameRoute = hashKey === lastRoute;
+  const homecoming = tab === 'meditate' && id === 'homecoming', leaving = lastRoute === '#/meditate/homecoming' && !homecoming;
+  window.closeHomecoming?.(); window.closePractice?.();
   let navKind = '';
   if (pendingNav) {
     navKind = pendingNav;
@@ -419,7 +422,7 @@ function route() {
     lessons: (el) => viewLessons(el, id),
     heal: id ? (el) => viewExercise(el, id) : viewHeal,
     journal: id === 'new' ? viewNewEntry : id ? (el) => viewEntry(el, id) : viewJournal,
-    meditate: viewMeditate,
+    meditate: id && id !== 'homecoming' && window.DivinePractice ? (el) => window.DivinePractice.view(el, id, practiceApp()) : viewMeditate,
   };
   const commit = () => {
     document.body.classList.toggle('focus', tab === 'heal' && !!id);
@@ -438,12 +441,16 @@ function route() {
     lastTab = tab;
     window.scrollTo({ top: 0, behavior: 'instant' });
     window.depthScan?.(v);
+    if (homecoming || (leaving && tab === 'meditate')) $('#homecomingCard')?.scrollIntoView({ block: 'center', behavior: 'instant' });
+    if (leaving && tab === 'meditate') $('#homecomingCard')?.focus({ preventScroll: true });
+    if (homecoming) launchHomecoming();
   };
-  if (!sameRoute && lastRoute && !reducedMotion.matches && typeof document.startViewTransition === 'function') {
+  if (!sameRoute && lastRoute && !homecoming && !leaving && !reducedMotion.matches && typeof document.startViewTransition === 'function') {
     if (activeVT) try { activeVT.skipTransition(); } catch {}
     document.documentElement.dataset.nav = navKind;
     const vt = document.startViewTransition(commit);
     activeVT = vt;
+    vt.ready.catch(() => {});
     vt.finished.catch(() => {}).finally(() => {
       if (activeVT === vt) {
         activeVT = null;
@@ -597,6 +604,46 @@ function anointTodayCardHtml() {
       <span class="meta">${n === all ? 'Read the teachings' : n ? 'Continue your meditation' : 'Begin your daily practice'}</span></span>${ICON.chev}</a>`;
 }
 
+/* Homecoming, the guided visualisation. Its narration, words and scenes are encrypted
+   (homecoming.enc, media/homecoming*.enc); the key arrives inside the passcode-locked lessons.
+   Everything loads only when it is opened, and is unlocked in memory only. */
+let homecomingLoad = null, homecomingSound = null, homecomingFiles = {};
+async function unlockFile(src) {
+  const r = await fetch(src); if (!r.ok) throw Error(src);
+  const b = new Uint8Array(await r.arrayBuffer()), key = await crypto.subtle.importKey('raw', ub64(C.homecomingKey), 'AES-GCM', false, ['decrypt']);
+  return crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.subarray(0, 12) }, key, b.subarray(12));
+}
+const addScript = (src) => new Promise((ok, no) => {
+  const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); no(Error(src)); }; document.head.append(s);
+});
+async function loadHomecoming() {
+  const pack = JSON.parse(new TextDecoder().decode(await unlockFile('homecoming.enc'))), film = URL.createObjectURL(new Blob([pack.film], { type: 'text/javascript' }));
+  window.HOMECOMING = pack.timeline; homecomingFiles = pack.files;
+  try { await addScript(film); } finally { URL.revokeObjectURL(film); }
+  await addScript('homecoming.js');
+  // Pictures from an earlier version are no longer needed on this device.
+  window.caches?.open('homecoming-pictures').then(async (c) => { const keep = Object.values(pack.files); for (const r of await c.keys()) if (!keep.includes(r.url.split('/').pop())) c.delete(r); }).catch(() => {});
+}
+const homecomingPicture = async (name) => {
+  try { return new Uint8Array(await unlockFile('media/' + homecomingFiles[name])); } catch (e) { homecomingLoad = null; throw e; }
+};
+const homecomingAudio = () => (homecomingSound ||= unlockFile('media/homecoming.enc').then((b) => new Blob([b], { type: 'audio/mp4' })).catch((e) => { homecomingSound = null; throw e; }));
+async function launchHomecoming() {
+  const wanted = () => location.hash === '#/meditate/homecoming' && !(S.lockOnOpen && !unlocked);
+  const leave = (text) => { location.hash = '#/meditate'; setTimeout(() => toast(text), 60); };
+  if (!C.homecomingKey) return updateReady() ? renderGate('update') : leave('Homecoming arrives with the next update. Connect to the internet, then reopen Divine Life.');
+  try {
+    await (homecomingLoad ||= loadHomecoming());
+    if (wanted()) window.openHomecoming({ sound: homecomingAudio, picture: homecomingPicture, onClose: () => { location.hash = '#/meditate'; } });
+  } catch {
+    homecomingLoad = null;
+    if (wanted()) leave('Homecoming couldn’t open. Check your connection and try again.');
+  }
+}
+
+// Observe to Do (practice.js) borrows these; its matters, steps and sittings live in S.practice.
+const practiceApp = () => ({ S, C, save, saveSoon, esc, uid, dkey, fmtDate, toast, pageTop, addJournal, ICON });
+
 function viewMeditate(v) {
   const done = anointedToday();
   const theme = MED.themes[S.medTheme] ? S.medTheme : 'all';
@@ -623,6 +670,14 @@ function viewMeditate(v) {
         </div></div>`).join('')}
       ${days ? `<p class="tally" style="margin:6px 0 0">You have completed the anointing on ${days} ${days === 1 ? 'day' : 'days'}.</p>` : ''}
     </section>
+
+    ${window.DivinePractice ? `<h2 class="section-h">Meditate on a scripture</h2>
+    ${window.DivinePractice.entryHtml(practiceApp())}` : ''}
+
+    <h2 class="section-h">Guided visualisation</h2>
+    <a class="homecoming-card" id="homecomingCard" href="#/meditate/homecoming">
+      <img src="homecoming-poster.webp" alt="" width="1200" height="675">
+      <span class="homecoming-body"><span class="grow"><span class="h3">Homecoming</span><span class="meta">Follow your way home, and the evening that waits. 6 min, with sound.</span></span><span class="homecoming-play">${PLAY}</span></span></a>
 
     <h2 class="section-h">Teachings on meditation</h2>
     <p class="lede mlede">Tap a time to open the sermon right at that point.</p>
@@ -694,6 +749,7 @@ function viewToday(v) {
       <h1 class="hello-greet">${esc(greeting())}</h1></div>
       <section class="card word"><p class="eyebrow">Today’s word</p>
         <p class="word-text">${esc(st.text)}</p>${st.ref ? `<p class="ref">${esc(st.ref)}</p>` : ''}</section>
+      ${window.DivinePractice?.todayHtml(practiceApp()) || ''}
       ${anointTodayCardHtml()}
       <nav class="more-grid" aria-label="More in Divine Life">
         ${MORE.map((m) => `<a class="more-tile" href="${m.href}">${m.icon}<span>${m.label}</span></a>`).join('')}
@@ -740,6 +796,7 @@ function viewToday(v) {
   window.mountBaptism($('#sky'), dkey(), !!S.baptismSound);
   bindUpdate(v);
   bindCheckinCard(v);
+  window.DivinePractice?.bindToday(v, practiceApp(), () => { const y = window.scrollY; route(); window.scrollTo(0, y); });
 }
 
 /* ---------------- Pray ---------------- */
@@ -838,6 +895,7 @@ function viewScripture(v, id) {
       <label class="field"><span>Passage text</span><textarea id="trText" placeholder="Paste the verses here">${esc(tr?.text || '')}</textarea></label>
       <div class="btn-row" style="margin:0 0 12px"><button class="btn primary" id="trSave">Save translation</button>${tr?.text ? '<button class="btn" id="trDel">Remove</button>' : ''}</div>
     </details>
+    ${window.DivinePractice ? `<a class="btn lamp block" style="margin:0 0 6px" href="#/meditate/with-${encodeURIComponent(id)}">Take this promise into meditation</a>` : ''}
     <h2 class="section-h">Pray about this</h2>
     ${sc.prompts.map((p, i) => `<button class="prompt" data-i="${i}" aria-pressed="${ticked.has(i)}"><span class="ring">${ICON.tick}</span>
       <span><span class="v">VERSE ${esc(p.v)}</span>${esc(p.text)}</span></button>`).join('')}
@@ -1616,6 +1674,7 @@ function viewExercise(v, id) {
 let journalQuery = '';
 function typeLabel(e) {
   if (e.type === 'prayer') return 'Prayer';
+  if (e.type === 'meditation') return 'Meditation';
   if (e.type === 'note') return 'Journal';
   if (e.type === 'checkin') return 'Heart check-in';
   return findExercise(e.ex)?.title || 'Healing';
@@ -1642,7 +1701,7 @@ function journalInsightsHtml() {
 function viewJournal(v) {
   const filter = S.journalFilter || 'all';
   const filters = [
-    ['all', 'All'], ['exercise', 'Healing'], ['prayer', 'Prayers'], ['checkin', 'Check-ins'], ['note', 'Notes'],
+    ['all', 'All'], ['exercise', 'Healing'], ['prayer', 'Prayers'], ['meditation', 'Meditation'], ['checkin', 'Check-ins'], ['note', 'Notes'],
   ];
 
   const renderList = (q) => {
@@ -1848,7 +1907,7 @@ function viewSettings(v) {
   };
   $('#wipe').onclick = () => {
     if (!confirm('Remove all Divine Life data from this phone, including your journal? This can’t be undone. Save a backup first if you want to keep it.')) return;
-    wiped = true; localStorage.removeItem(STORE); location.replace(location.pathname);
+    wiped = true; localStorage.removeItem(STORE); localStorage.removeItem("healdeal.homecoming.position"); localStorage.removeItem("healdeal.homecoming.words"); location.replace(location.pathname);
   };
 }
 

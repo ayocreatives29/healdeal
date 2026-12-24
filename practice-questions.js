@@ -1,0 +1,42 @@
+/* Observe to Do: the guide's words. Written by production/practice/voice.py, which also records them. */
+window.PRACTICE_GUIDE = {
+ "gaze": "Set the Lord before you. Rest your eyes on the light.",
+ "psalm": "I have set Yahweh always before me. Because he is at my right hand, I shall not be moved.",
+ "issue": "Now, bring the issue. Only one. Tell Him about it, in your own words.",
+ "inquire": "You have asked. Now, inquire of the Lord about the outcome.",
+ "promise": "What has God promised about this? Choose the word you will take.",
+ "aloud": "Now, eat the word. Speak it out loud. Let your mouth lead, and your thoughts will follow.",
+ "lean": "Again, more slowly. Chew on the word that is lit.",
+ "over": "This time, say it over the issue.",
+ "own": "Now say what this means for you, in your own words.",
+ "still": "Now, observe. Sit comfortably, and close your eyes. This is not daydreaming. You are looking for the knowledge that brings this promise to pass.",
+ "back1": "Come back to the word.",
+ "back2": "Gently. Back to the word.",
+ "back3": "Begin again, from here.",
+ "end": "Gently, open your eyes. Before you do anything else, write down what you were shown.",
+ "hold": "Now, hold on to it. Press, and keep holding, and say it aloud, until all seven lamps are burning.",
+ "go": "Hold it. Go, and do what you have seen."
+};
+window.PRACTICE_ASK = {
+ "true": "What does this word say is already true?",
+ "missing": "What knowledge is missing? Something to learn, or to look at again.",
+ "limit": "What have you been calling impossible? Look at it again, in the light of this word.",
+ "root": "What lies at the root of this, beneath what everyone can see?",
+ "who": "Who is already near you, that you have not thought to call?",
+ "see": "See yourself doing it. What do your hands do first?",
+ "first": "What is the one step? Observe to do.",
+ "direction": "Which of these paths agrees with this word?",
+ "work": "If this grew far beyond what you have now, what would need to be in place first?",
+ "provision": "What is already in your hands, that can be multiplied?",
+ "case": "Which document, message or date have you not looked at again?",
+ "family": "What was asked of you, that you have been leaving undone?",
+ "person": "See them do the very thing that troubles you. Now see yourself answer with this word.",
+ "fear": "What exactly does the fear say? And what does this word answer?",
+ "health": "What care is already within reach, and who should you ask about it?",
+ "calling": "What is the one main thing? What could you lay down for it?",
+ "learning": "Which skill, if you had it, would open this door?",
+ "hurt": "What does this word say to you, in the place that hurts?",
+ "end1": "What does God say about how this ends?",
+ "end2": "What has He already done, that you can thank Him for?",
+ "end3": "Is there anything left for you to do? Or is it time to stand still?"
+};
