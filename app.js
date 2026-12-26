@@ -1,6 +1,6 @@
 'use strict';
 /* Divine Life (formerly HealDeal): a private place to meditate, pray, remember lessons and heal.
-   Two tabs: Today and Meditation. Pray, Lessons, Heal and Journal are reached from Today.
+   Three tabs: Today, Meditation and Fitness. Pray, Lessons, Heal and Journal are reached from Today.
    The storage key stays 'healdeal.v1' so everything already on the phone carries over.
    Everything personal lives on this phone (localStorage). The lessons arrive
    encrypted in content.enc.json and are unlocked once with the passcode.
@@ -34,7 +34,10 @@ const ICON = {
 };
 
 /* ---------------- State ---------------- */
-function loadState() { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch { return {}; } }
+function loadState() {
+  let raw; try { raw = localStorage.getItem(STORE); return JSON.parse(raw) || {}; }
+  catch { try { if (raw) localStorage.setItem(STORE + '.damaged', raw); } catch {} return {}; } // keep unreadable data, so it can still be rescued
+}
 const S = loadState();
 const systemDark = matchMedia('(prefers-color-scheme: dark)');
 function applyTheme() {
@@ -52,14 +55,36 @@ const DEFAULTS = {
   reminders: { morning: { on: true, time: '07:00' }, evening: { on: true, time: '21:00' } },
 };
 for (const [k, v] of Object.entries(DEFAULTS)) if (S[k] === undefined) S[k] = structuredClone(v);
-let saveTimer, wiped = false;
-function save() {
+let saveTimer, wiped = false, dirty = false, stored = localStorage.getItem(STORE); // stored: what this window last read or wrote
+function save() { // true when it is safely stored
   clearTimeout(saveTimer);
-  if (wiped) return;
-  try { localStorage.setItem(STORE, JSON.stringify(S)); }
-  catch { toast('Divine Life couldn’t save. Free up some space on your phone, then try again.'); }
+  if (wiped) return false;
+  try { const s = JSON.stringify(S); localStorage.setItem(STORE, s); stored = s; dirty = false; return true; }
+  catch { dirty = true; toast('Divine Life couldn’t save. Free up some space on your phone, then try again.'); return false; }
 }
-function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(save, 400); }
+const plain = (x) => !!x && typeof x === 'object' && !Array.isArray(x), sameAs = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+function mergeIn(base, mine, theirs) { // changes from both windows. Where both changed the same thing, this window's stays
+  if (sameAs(mine, base)) return theirs; if (sameAs(theirs, base)) return mine;
+  if (plain(mine) && plain(theirs)) { const o = {}, b = plain(base) ? base : {}; for (const k of new Set([...Object.keys(theirs), ...Object.keys(mine)])) { const v = mergeIn(b[k], mine[k], theirs[k]); if (v !== undefined) o[k] = v; } return o; }
+  if (Array.isArray(mine) && Array.isArray(theirs) && [...mine, ...theirs].every((x) => x?.id !== undefined)) {
+    const by = (a) => new Map((Array.isArray(a) ? a : []).map((x) => [x.id, x])), b = by(base), m = by(mine), t = by(theirs);
+    return [...theirs.filter((x) => m.has(x.id) || !b.has(x.id) || !sameAs(x, b.get(x.id))).map((x) => (m.has(x.id) ? mergeIn(b.get(x.id), m.get(x.id), x) : x)), ...mine.filter((x) => !t.has(x.id) && (!b.has(x.id) || !sameAs(x, b.get(x.id))))];
+  }
+  return mine;
+}
+function adopt(a, b) { // take the new values into the same objects, because an open page still points at them
+  for (const k of Object.keys(a)) if (!(k in b)) delete a[k];
+  for (const [k, v] of Object.entries(b)) { const o = a[k]; if (plain(o) && plain(v)) adopt(o, v); else if (Array.isArray(o) && Array.isArray(v)) { const old = [...o]; o.splice(0, o.length, ...v.map((x) => { const y = plain(x) && x.id !== undefined && old.find((z) => z?.id === x.id); return y ? (adopt(y, x), y) : x; })); } else a[k] = v; }
+}
+// Another window of the app saved or wiped: follow it, so an old copy here can never overwrite newer records.
+window.addEventListener('storage', (e) => {
+  if (e.key !== STORE && e.key !== null) return;
+  if (!e.newValue) { wiped = true; location.reload(); return; }
+  const unsaved = dirty; try { const next = JSON.parse(e.newValue); adopt(S, unsaved ? JSON.parse(JSON.stringify(mergeIn(JSON.parse(stored || '{}'), S, next))) : next); stored = e.newValue; C = S.content || C; } catch { return; }
+  for (const [k, v] of Object.entries(DEFAULTS)) if (S[k] === undefined) S[k] = structuredClone(v);
+  if (unsaved) save(); applyTheme(); if (document.hidden || location.hash.startsWith('#/fitness')) route();
+});
+function saveSoon() { dirty = true; clearTimeout(saveTimer); saveTimer = setTimeout(save, 400); }
 
 let C = S.content || null;   // unlocked encrypted content (preserved untouched)
 let ENC = null;              // latest encrypted bundle from the server
@@ -322,8 +347,8 @@ function renderGate(mode) {
   try { activeVT?.skipTransition(); } catch {}
   activeVT = null; lastRoute = ''; lastTab = ''; pendingNav = '';
   delete document.documentElement.dataset.nav;
-  clearTimers();
-  window.closeHomecoming?.(); window.closePractice?.();
+  clearTimers(); routeTurn++;
+  window.closeHomecoming?.(); window.closePractice?.(); window.DivineFitness?.close();
   window.depthScan?.(null);
   $('#tabbar').hidden = true; document.body.classList.add('focus');
   const v = $('#view');
@@ -386,7 +411,8 @@ function startApp() {
 
 /* ---------------- Router ---------------- */
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-let lastRoute = '', lastTab = '', pendingNav = '', activeVT = null;
+const TABS = ['today', 'meditate', 'fitness'];
+let lastRoute = '', lastTab = '', pendingNav = '', activeVT = null, routeTurn = 0;
 
 window.flowToTab = function (hash, navKind) {
   if (!hash || location.hash === hash) return;
@@ -399,20 +425,22 @@ function route() {
   if (!C || (S.lockOnOpen && !unlocked)) return;
   clearTimers();
   const hashKey = location.hash || '#/today';
-  const [tab = 'today', id] = hashKey.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
-  const activeMain = tab === 'meditate' ? 'meditate' : 'today';
+  const turn = ++routeTurn;
+  const [tab = 'today', ...parts] = hashKey.replace(/^#\/?/, '').split('/').map((x) => { try { return decodeURIComponent(x); } catch { return x; } }), id = parts[0];
+  const activeMain = TABS.includes(tab) ? tab : 'today';
   const sameRoute = hashKey === lastRoute;
   const homecoming = tab === 'meditate' && id === 'homecoming', leaving = lastRoute === '#/meditate/homecoming' && !homecoming;
-  window.closeHomecoming?.(); window.closePractice?.();
+  window.closeHomecoming?.(); window.closePractice?.(); window.DivineFitness?.close();
   let navKind = '';
   if (pendingNav) {
     navKind = pendingNav;
     pendingNav = '';
   } else if (lastRoute && !sameRoute) {
-    if (lastTab === 'today' && tab === 'meditate') navKind = 'forward';
-    else if (lastTab === 'meditate' && tab === 'today') navKind = 'back';
-    else if ((lastTab === 'today' || lastTab === 'meditate') && tab !== 'today' && tab !== 'meditate') navKind = 'drill-in';
-    else if (tab === 'today' || tab === 'meditate') navKind = 'drill-out';
+    const from = TABS.indexOf(lastTab), to = TABS.indexOf(tab);
+    if (tab === 'fitness' && lastTab === 'fitness') navKind = hashKey.split('/').length < lastRoute.split('/').length ? 'drill-out' : 'drill-in';
+    else if (from >= 0 && to >= 0) navKind = to >= from ? 'forward' : 'back';
+    else if (from >= 0) navKind = 'drill-in';
+    else if (to >= 0) navKind = 'drill-out';
     else navKind = 'forward';
   }
   const v = $('#view');
@@ -423,10 +451,12 @@ function route() {
     heal: id ? (el) => viewExercise(el, id) : viewHeal,
     journal: id === 'new' ? viewNewEntry : id ? (el) => viewEntry(el, id) : viewJournal,
     meditate: id && id !== 'homecoming' && window.DivinePractice ? (el) => window.DivinePractice.view(el, id, practiceApp()) : viewMeditate,
+    fitness: window.DivineFitness ? (el) => window.DivineFitness.view(el, parts, fitnessApp()) : viewToday,
   };
   const commit = () => {
-    document.body.classList.toggle('focus', tab === 'heal' && !!id);
-    // Only Today and Meditation are tabs; Pray, Lessons, Heal, Journal and Settings live under Today.
+    if (turn !== routeTurn) return; // a newer page was asked for while this one waited
+    document.body.classList.toggle('focus', (tab === 'heal' && !!id) || (tab === 'fitness' && id === 'go'));
+    // Today, Meditation and Fitness are tabs; Pray, Lessons, Heal, Journal and Settings live under Today.
     $('#tabbar').dataset.active = activeMain;
     $$('#tabbar a').forEach((a) => (a.dataset.tab === activeMain ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
     v.innerHTML = '';
@@ -643,6 +673,9 @@ async function launchHomecoming() {
 
 // Observe to Do (practice.js) borrows these; its matters, steps and sittings live in S.practice.
 const practiceApp = () => ({ S, C, save, saveSoon, esc, uid, dkey, fmtDate, toast, pageTop, addJournal, ICON });
+// Fitness (fitness.js) borrows these; its records live in S.fitness.
+const fitnessApp = () => ({ S, save, saveSoon, esc, uid, dkey, toast, pageTop, ICON, download, ensureAudio });
+const fitnessToday = () => { try { return window.DivineFitness?.todayHtml(fitnessApp()) || ''; } catch (e) { console.warn('Fitness', e); return ''; } };
 
 function viewMeditate(v) {
   const done = anointedToday();
@@ -755,6 +788,7 @@ function viewToday(v) {
         ${MORE.map((m) => `<a class="more-tile" href="${m.href}">${m.icon}<span>${m.label}</span></a>`).join('')}
       </nav>
       </div>
+      ${fitnessToday()}
       ${checkinCardHtml()}
       <div class="quick">
         <a class="btn ember" href="#/heal/hurting">I’m hurting right now</a>
@@ -1847,7 +1881,7 @@ function viewSettings(v) {
 
     <h2 class="section-h">Backup</h2>
     <div class="card">
-      <p class="small muted">Save a copy of your journal, check-ins, prayers, steps and edits. Keep it somewhere private, like your iCloud Drive.</p>
+      <p class="small muted">Save a copy of your journal, check-ins, prayers, steps, edits and fitness records. Fitness photos are not included. Keep it somewhere private, like your iCloud Drive.</p>
       <div class="btn-row" style="margin-top:0"><button class="btn" id="exp">Save a backup</button><label class="btn" for="imp">Restore a backup</label></div>
       <input type="file" id="imp" accept="application/json,.json" hidden>
     </div>
@@ -1902,12 +1936,15 @@ function viewSettings(v) {
       const b = JSON.parse(await file.text());
       if (!b.healdealBackup || !b.data) throw new Error();
       if (!confirm(`Restore the backup from ${fmtDate(b.saved)}? It will replace your journal, prayers and edits on this phone.`)) return;
-      Object.assign(S, b.data); applyTheme(); save(); toast('Backup restored'); location.hash = '#/today';
+      const { content, enc, encVersion, ...mine } = b.data; // the unlocked lessons on this phone stay as they are
+      Object.assign(S, mine); applyTheme(); if (save()) toast('Backup restored'); location.hash = '#/today';
     } catch { toast('That file isn’t a Divine Life or HealDeal backup. Choose a file saved from the app.'); }
   };
-  $('#wipe').onclick = () => {
-    if (!confirm('Remove all Divine Life data from this phone, including your journal? This can’t be undone. Save a backup first if you want to keep it.')) return;
-    wiped = true; localStorage.removeItem(STORE); localStorage.removeItem("healdeal.homecoming.position"); localStorage.removeItem("healdeal.homecoming.words"); location.replace(location.pathname);
+  $('#wipe').onclick = async () => {
+    if (!confirm('Remove all Divine Life data from this phone, including your journal and fitness records? This can’t be undone. Save a backup first if you want to keep it.')) return;
+    wiped = true; localStorage.removeItem(STORE); localStorage.removeItem("healdeal.homecoming.position"); localStorage.removeItem("healdeal.homecoming.words"); localStorage.removeItem(STORE + '.damaged');
+    if (await window.DivineFitness?.erase() === false) alert('Your fitness photos could not be removed. Close any other Divine Life windows, then try again.');
+    location.replace(location.pathname);
   };
 }
 

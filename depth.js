@@ -133,13 +133,14 @@
     if (e.touches && e.touches.length > 0) return;
     const t = e.changedTouches?.[0];
     if (!t) return;
-    if (e.target?.closest?.('.filter-bar, .emo-tabs, input, textarea, select, button, a')) return;
-    if (location.hash !== '' && location.hash !== '#/today' && location.hash !== '#/meditate') return;
+    if (e.target?.closest?.('.filter-bar, .emo-tabs, input, textarea, select, button, a, canvas[tabindex], .fit-chart')) return;
+    const tabs = ['#/today', '#/meditate', '#/fitness'], here = tabs.indexOf(location.hash || '#/today');
+    if (here < 0) return;
     const dx = t.clientX - touchStartX;
     const dy = t.clientY - touchStartY;
     if (now - touchStartTime < 500 && Math.abs(dx) > 76 && Math.abs(dx) > Math.abs(dy) * 1.9 && now >= flowCooldownUntil) {
-      if (dx < 0 && location.hash !== '#/meditate') window.flowToTab?.('#/meditate', 'forward');
-      if (dx > 0 && location.hash === '#/meditate') window.flowToTab?.('#/today', 'back');
+      const next = tabs[here + (dx < 0 ? 1 : -1)];
+      if (next) window.flowToTab?.(next, dx < 0 ? 'forward' : 'back');
     }
   }
 
