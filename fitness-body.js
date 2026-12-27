@@ -17,7 +17,13 @@
   const restOf = (S) => { const REST = {}; for (const [n, m] of [['l', 1], ['r', -1]]) { const A = side(ARM, m), L = side(LEG, m), sh = [S * m, .47, 0], hip = [.095 * m, 0, 0], el = add(sh, A, .29), kn = add(hip, L, .43), an = add(kn, L, .42); REST[n] = { arm: base(A, [0, 0, 1]), leg: base(L, [0, 0, 1]), foot: base([0, -1, 0], [0, 0, 1]), sh, el, wr: add(sh, A, .546), hip, kn, an, ball: add(an, [0, -.062, .115]) }; } return REST; };
   const EYES = { p: [0, .702, .064], s: .01065 };
   // Fists, flat palms and easy hands: how far each finger row bends.
-  const GRIPS = { fist: { f: [1.12, 1.55, .85], thumb: [.40, .55, .60], spread: 0 }, flat: { f: [.02, .05, .03], thumb: [-.12, .05, .05], spread: .9 }, easy: { f: [.32, .44, .26], thumb: [.10, .16, .16], spread: .4 }, cup: { f: [.42, .52, .32], thumb: [-.15, .1, .1], spread: .6 } };
+  const GRIPS = {
+    fist: { f: [1.18, 1.48, .91], thumb: [.53, .63, .51], spread: .04 },
+    handle: { f: [1.07, 1.37, .83], thumb: [.47, .56, .46], spread: .09 },
+    flat: { f: [.025, .045, .018], thumb: [-.16, .08, .055], spread: .78 },
+    easy: { f: [.30, .49, .28], thumb: [.16, .23, .14], spread: .32 },
+    cup: { f: [.53, .65, .39], thumb: [.08, .31, .22], spread: .54 },
+  };
   const UNDER = new Set(['curl', 'slow-curl']);
 
   /* ---------------- From a pose to every bone ---------------- */
@@ -30,12 +36,12 @@
       let bar = null, sign = 0; if (w.includes('db') || (w.includes('db1') && n === (m.hand || 'r'))) bar = Array.isArray(m.axis) ? m.axis : ax[m.axis || 'x']; else if (w.includes('kb')) bar = up.s; else if (w.includes('bike')) bar = [0, 0, 1]; else if (w.includes('hips')) bar = g[1] > .2 ? [0, 0, 1] : null; else if (w.includes('behind')) bar = J.up.u;
       if (bar) { // the bar runs from the little finger to the thumb
         const lateral = up.s.map((v) => v * s); sign = Math.abs(dot(bar, up.s)) > .7 ? Math.sign(dot(bar, lateral)) * (UNDER.has(m.id) || m.under ? 1 : -1) : (dot(bar, flex) + dot(bar, up.f) * .6 + .001 >= 0 ? 1 : -1);
-        z = bar.map((v) => v * sign); y = sub(fw, unit(z).map((v) => v * dot(fw, unit(z)))); if (len(y) < .25) y = inward; y = unit(y); grip = 'fist'; hold = HOLD;
+        z = bar.map((v) => v * sign); y = sub(fw, unit(z).map((v) => v * dot(fw, unit(z)))); if (len(y) < .25) y = inward; y = unit(y); grip = w.includes('kb') || w.includes('bike') ? 'handle' : 'fist'; hold = HOLD;
       } else if (w.includes('goblet')) { y = unit(add(add(up.u.map((v) => v * .9), up.f, .45), inward, .2)); palm = inward; grip = 'cup'; hold = [0, .06, .03]; }
       else if (g[1] < .10 || (w.includes('bench') && g[1] < .56) || (m.id === 'cat-cow' && g[1] < .12)) { // a palm on the floor or bench
         const steep = fw[1] < -.5; let ahead = steep ? [up.u[0], 0, up.u[2]] : [fw[0], 0, fw[2]]; if (steep && len(ahead) < .3) ahead = [up.f[0], 0, up.f[2]]; y = unit(add(ahead, up.s, .10 * s * (steep ? 1 : 0))); palm = [0, -1, 0]; if (Math.abs(up.f[1]) > .7 && up.f[1] > 0 && !steep) palm = [0, -1, 0]; grip = 'flat'; hold = [0, .05, .016]; }
       if (z) palm = palmOf(y, z); else if (palm) z = thumbOf(y, palm); else z = flex; const F = base(y, z), P = n === 'l' ? F[0] : neg(F[0]);
-      const wr = hold ? sub(sub(sub(g, F[1].map((v) => v * hold[1] * PALM)), P.map((v) => v * hold[2] * PALM)), F[2].map((v) => v * hold[0])) : add(g, fw, -.074);
+      const wr = hold ? sub(sub(sub(g, F[1].map((v) => v * hold[1] * PALM)), P.map((v) => v * hold[2] * PALM)), F[2].map((v) => v * hold[0] * PALM)) : add(g, fw, -.074 * PALM);
       out[n] = { F, wr, grip }; const [el, end, q] = J.bend(a.sh, wr, .29, WR, a.pole); a.elbow = el; a.wrist = end; a.eq = q;
     } return out;
   }
@@ -45,58 +51,166 @@
     const m = n === 'l' ? 1 : -1, r = REST[n], O = r.wr, k = .01 * PALM, across = [-ARM[1] * m, ARM[0], 0], along = side(ARM, m), C = [[0, 0, 1], along, neg(across)]; // hand x is towards the thumb, y the fingers, z out of the palm
     return out.map(([R, T]) => { const M = mul(mul(C, R), turn(C)); return [M, add(sub(O, at(M, O)), at(C, T), k)]; }); // C may be mirrored: its inverse is still its transpose
   }
-  const NB = 60, TAIL = [0, .787, -.113];
+  const NB = 77, TAIL = [0, .77016, -.1064], TAIL_MID = [0, .6594, -.15965], DOWN = [0, -1, 0];
   function bones(J, m, o, buf, C) {
-    const REST = C.rest ||= restOf(C.shoulder || .185);
-    const PALM = C.shoulder ? .99 : 1.10, H = hands(J, m, o, PALM), I = [[1, 0, 0], [0, 1, 0], [0, 0, 1]], F = (f) => [neg(f.s), f.u, f.f], put = (i, M, from, to) => { const t = sub(to, at(M, from)); buf.set([M[0][0], M[1][0], M[2][0], t[0], M[0][1], M[1][1], M[2][1], t[1], M[0][2], M[1][2], M[2][2], t[2]], i * 12); return M; };
+    const REST = C.rest ||= restOf(C.shoulder);
+    const PALM = C.palm, H = hands(J, m, o, PALM), F = (f) => [neg(f.s), f.u, f.f], put = (i, M, from, to) => { const t = sub(to, at(M, from)); buf.set([M[0][0], M[1][0], M[2][0], t[0], M[0][1], M[1][1], M[2][1], t[1], M[0][2], M[1][2], M[2][2], t[2]], i * 12); return M; };
     const lo = F(J.lo), up = F(J.up), hd = F(J.hd), neckAt = add(J.N, J.up.u, .055); put(0, lo, [0, 0, 0], J.P); put(1, between(lo, up), [0, .2, 0], J.W); put(2, up, [0, .52, 0], J.N); put(3, between(up, hd), [0, .575, 0], neckAt); put(4, hd, [0, .575, 0], neckAt);
     const X = { head: [hd, sub(neckAt, at(hd, [0, .575, 0]))], flex: {} };
-    { // a ponytail hangs straight down, and lies along the floor when he or she does
-      const root = add(X.head[1], at(hd, TAIL)), back = neg(J.hd.f), low = 1 - step(.18, .46, root[1]); let d = unit(add([0, -1, 0], back, .16)); if (low > 0) d = unit(mid(d, unit([J.hd.u[0] + back[0] * .3, 0, J.hd.u[2] + back[2] * .3 + .25]), low)); const keep = dot(d, J.hd.f); if (keep > .1 && !low) d = unit(add(d, J.hd.f, -keep * .8)); put(59, mul(base(d, back), turn(base([0, -1, 0], [0, 0, -1]))), TAIL, root); }
+    // Let gravity draw the tail towards the back, then slide along it in a forward lean.
+    const root = add(X.head[1], at(hd, TAIL)), back = neg(J.up.f), along = neg(J.up.u);
+    const drape = (origin, span, bias) => {
+      const low = 1 - step(.05, span + .07, origin[1]);
+      const clear = (.126 - dot(sub(origin, J.N), back)) / span;
+      const fall = add(add(DOWN, along, .32), back, bias);
+      const slide = add(fall, back, Math.max(0, clear * len(fall) - dot(fall, back)));
+      const ground = unit([J.hd.u[0] + .4 * hd[0][0], 0, J.hd.u[2] + .4 * hd[0][2]]);
+      return unit(mid(unit(slide), ground, low));
+    };
+    const segment = (dir, rest) => mul(base(dir, cross(hd[0], dir)), turn(base(rest, cross([1, 0, 0], rest))));
+    const link = sub(TAIL_MID, TAIL), upper = drape(root, len(link), .46);
+    const tail = put(59, segment(upper, link), TAIL, root);
+    const hinge = add(root, at(tail, link)), lower = unit(mid(upper, drape(hinge, .16, .04), .85));
+    put(76, segment(lower, DOWN), TAIL_MID, hinge);
+    const helpers = (i, parent, child, pivot, joint) => {
+      put(i, between(parent, child, .25), pivot, joint);
+      put(i + 1, between(parent, child, .75), pivot, joint);
+    };
     for (const [n, k] of [['l', 0], ['r', 1]]) {
       const j = J[n], r = REST[n], A = 5 + 6 * k, L = 17 + 6 * k, h = H[n], ax = unit(sub(j.elbow, j.sh)), fw = unit(sub(j.wrist, j.elbow)); let b = sub(fw, ax.map((v) => v * dot(fw, ax))); const bent = len(b); b = bent < .10 ? neg(j.eq) : unit(b); let c = sub(neg(ax), fw.map((v) => v * -dot(ax, fw))); c = len(c) < .10 ? b : unit(c);
-      const ua = mul(base(ax, b), turn(r.arm)), fa = mul(base(fw, c), turn(r.arm)), hF = h.F, ha = mul(hF, turn(r.arm)); X.flex[n] = clamp((1 - dot(ax, fw)) / 1.7, 0, 1);
+      const ua = mul(base(ax, b), turn(r.arm)), fa = mul(base(fw, c), turn(r.arm)), hF = h.F, ha = mul(hF, turn(r.arm));
+      helpers(60 + 4 * k, up, ua, r.sh, j.sh);
+      helpers(62 + 4 * k, ua, fa, r.el, j.elbow);
       put(A, between(up, ua), r.sh, j.sh); put(A + 1, ua, r.sh, j.sh); put(A + 2, between(ua, fa), r.el, j.elbow); put(A + 3, fa, r.el, j.elbow);
       // the forearm rolls with the hand, about its own length
-      const z0 = base(fw, c)[2], z1 = base(fw, hF[2])[2], roll = Math.atan2(dot(cross(z0, z1), fw), dot(z0, z1)); put(A + 4, mul(spin(fw, Math.abs(roll) > 2.7 ? 0 : roll), fa), r.wr, j.wrist); put(A + 5, ha, r.wr, j.wrist);
+      const z0 = base(fw, c)[2], z1 = base(fw, hF[2])[2], roll = Math.atan2(dot(cross(z0, z1), fw), dot(z0, z1)); put(A + 4, mul(spin(fw, roll * (1 - step(2.12, Math.PI, Math.abs(roll)))), fa), r.wr, j.wrist); put(A + 5, ha, r.wr, j.wrist);
       const hT = sub(j.wrist, at(ha, r.wr)); fingers(h.grip, n, REST, PALM).forEach(([M, t], i) => { const R = mul(ha, M), T = add(at(ha, t), hT); buf.set([R[0][0], R[1][0], R[2][0], T[0], R[0][1], R[1][1], R[2][1], T[1], R[0][2], R[1][2], R[2][2], T[2]], (29 + 15 * k + i) * 12); });
       const tx = unit(sub(j.knee, j.hip)), sx = unit(sub(j.ankle, j.knee)); let q = sub(sx, tx.map((v) => v * dot(sx, tx))); q = len(q) < .10 ? j.kq : neg(unit(q)); let sf = sub(tx, sx.map((v) => v * dot(tx, sx))); sf = len(sf) < .10 ? q : unit(sf);
-      // an ankle only turns so far: a foot in the air relaxes, one under a kneeling shin may lie flat
-      { const a = dot(j.toe, sf), b0 = dot(j.toe, sx), out = add(add(j.toe, sf, -a), sx, -b0), p = Math.atan2(b0, a), top = j.ankle[1] < .13 ? 1.52 : j.ankle[1] < .2 ? 1.05 : .50, c = clamp(p, -.60, top); const w = Math.cos(Math.asin(clamp(len(out), 0, .9))); if (len(j.toe) > .5) { j.toe = unit(add(add(out, sf, Math.cos(c) * w), sx, Math.sin(c) * w)); let so = add(sx.map((v) => v * Math.cos(c)), sf, -Math.sin(c)); so = sub(so, j.toe.map((v) => v * dot(so, j.toe))); j.sole = unit(so); } }
+      // Lock a planted sole to the floor independently of shin twist. Fade out as the heel lifts.
+      const contact = (1 - step(.115, .16, j.ankle[1])) * (1 - step(.10, .28, Math.abs(j.toe[1])))
+        * step(.18, .29, j.knee[1]) * (1 - step(.5, .8, Math.abs(J.lo.s[1])));
+      const flatToe = unit([j.toe[0], 0, j.toe[2]]);
+      if (contact < 1) { const a = dot(j.toe, sf), b0 = dot(j.toe, sx), out = add(add(j.toe, sf, -a), sx, -b0), p = Math.atan2(b0, a), top = j.ankle[1] < .13 ? 1.52 : j.ankle[1] < .2 ? 1.05 : .50, c = clamp(p, -.60, top); const w = Math.cos(Math.asin(clamp(len(out), 0, .9))); if (len(j.toe) > .5) { j.toe = unit(add(add(out, sf, Math.cos(c) * w), sx, Math.sin(c) * w)); let so = add(sx.map((v) => v * Math.cos(c)), sf, -Math.sin(c)); so = sub(so, j.toe.map((v) => v * dot(so, j.toe))); j.sole = unit(so); } }
+      if (contact > 0) {
+        j.toe = unit(mid(j.toe, flatToe, contact));
+        const down = add(DOWN, j.toe, -dot(DOWN, j.toe));
+        j.sole = unit(mid(j.sole, down, contact));
+      }
       const th = mul(base(tx, q), turn(r.leg)), sn = mul(base(sx, sf), turn(r.leg)), ft = mul(base(j.sole, j.toe), turn(r.foot)); put(L, between(lo, th), r.hip, j.hip); put(L + 1, th, r.hip, j.hip); put(L + 2, between(th, sn), r.kn, j.knee); put(L + 3, sn, r.kn, j.knee); put(L + 4, ft, r.an, j.ankle);
       // toes stay flat on the floor when the heel lifts
       const ball = add(add(j.ankle, j.toe, .115), j.sole, .062), dn = -j.toe[1], bend = dn > .2 && ball[1] < .11 ? clamp(Math.asin(clamp(dn, -1, 1)) - .06, 0, 1.45) : 0, toe = add(j.toe.map((v) => v * Math.cos(bend)), j.sole, -Math.sin(bend)), sole = add(j.sole.map((v) => v * Math.cos(bend)), j.toe, Math.sin(bend)); put(L + 5, mul(base(sole, toe), turn(r.foot)), r.ball, ball);
-      X.flex[n + 'k'] = clamp((1 - dot(tx, sx)) / 1.7, 0, 1);
+      helpers(68 + 4 * k, lo, th, r.hip, j.hip);
+      helpers(70 + 4 * k, th, sn, r.kn, j.knee);
+      X.flex[n] = {
+        elbow: clamp((1 - dot(ax, fw)) / 1.7, 0, 1), knee: clamp((1 - dot(tx, sx)) / 1.7, 0, 1),
+        raised: step(-.15, .88, dot(ax, J.up.u)), hip: step(-.65, .47, dot(tx, J.lo.u)),
+        ankle: step(.12, .68, dot(j.toe, sx)),
+      };
     } return X;
   }
 
   /* ---------------- Drawing ---------------- */
   const HEAD = '#version 300 es\nprecision highp float;precision highp int;precision highp sampler2D;precision highp sampler2DShadow;\n';
   const SKIN = `layout(location=0)in vec4 p;layout(location=1)in vec4 n;layout(location=2)in vec4 c;layout(location=3)in vec4 a;layout(location=4)in uvec4 b;layout(location=5)in vec4 w;layout(location=6)in uvec4 mu;layout(location=7)in vec4 m0;layout(location=8)in vec4 m1;
-    uniform sampler2D bone;uniform vec3 lo,size;uniform float heat[18],bulge[18],blink,effort;uniform mat4 vp;
+    uniform sampler2D bone;uniform vec3 lo,size;uniform float heat[18],bulgeL[18],bulgeR[18],blink,effort,breath;uniform mat4 vp;
+    out vec3 L;
     mat4x3 B(uint i){int x=int(i)*3;vec4 r=texelFetch(bone,ivec2(x,0),0),s=texelFetch(bone,ivec2(x+1,0),0),t=texelFetch(bone,ivec2(x+2,0),0);return mat4x3(r.x,s.x,t.x,r.y,s.y,t.y,r.z,s.z,t.z,r.w,s.w,t.w);}
-    vec3 rest(){vec3 q=lo+p.xyz*size;q+=(m0.xyz*blink+m1.xyz*effort)*1.3;q+=normalize(n.xyz)*(bulge[mu.x]*float(mu.z)+bulge[mu.y]*float(mu.w))/255.;return q;}`;
+    float correction(uint muscle,vec3 normal,float side){
+      if(muscle==0u)return smoothstep(-.15,.75,-normal.z);
+      if(muscle==11u)return smoothstep(-.1,.65,normal.x*side);
+      return 1.;
+    }
+    vec3 rest(){
+      L = lo + p.xyz * size;
+      vec3 q=L+(m0.xyz*blink+m1.xyz*effort)*1.3;
+      vec2 flex=L.x>=0.?vec2(bulgeL[mu.x],bulgeL[mu.y]):vec2(bulgeR[mu.x],bulgeR[mu.y]);
+      vec3 normal=normalize(n.xyz);
+      // Keep the overhead correction lateral and the hip correction behind the pelvis.
+      vec2 gain=vec2(correction(mu.x,normal,sign(L.x)),correction(mu.y,normal,sign(L.x)));
+      q+=normal*dot(flex*gain,vec2(mu.zw)/255.);
+      float chest=smoothstep(23.,32.,L.y)*(1.-smoothstep(42.,49.,L.y));
+      float belly=smoothstep(5.,15.,L.y)*(1.-smoothstep(23.,32.,L.y));
+      float torso=1.-smoothstep(14.,19.,abs(L.x));
+      q.xz+=breath*torso*(.25*chest*normal.xz+.10*belly*vec2(0.,max(normal.z,0.)));
+      return q;
+    }`;
   const FS = `in vec3 W,N,L;in vec4 col;in vec3 aux;in float glow;flat in int mt;out vec4 o;uniform vec3 eye,right,KD,look;uniform sampler2DShadow shade;uniform mat4 svp;uniform vec4 wear;
     float h1(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}float ns(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(h1(i),h1(i+vec3(1,0,0)),f.x),mix(h1(i+vec3(0,1,0)),h1(i+vec3(1,1,0)),f.x),f.y),mix(mix(h1(i+vec3(0,0,1)),h1(i+vec3(1,0,1)),f.x),mix(h1(i+vec3(0,1,1)),h1(i+vec3(1,1,1)),f.x),f.y),f.z);}
-    float shadow(vec3 w,vec3 n){vec4 q=svp*vec4(w+n*.006,1.);vec3 s=q.xyz*.5+.5;float r=0.;for(int i=0;i<9;i++)r+=texture(shade,vec3(s.xy+(vec2(i%3,i/3)-1.)*1.15/1024.,s.z-.0016));return r/9.;}
+    float shadow(vec3 w,vec3 n){float sl=1.-max(dot(n,KD),0.);vec4 q=svp*vec4(w+n*(.006+.012*sl),1.);vec3 s=q.xyz*.5+.5;float b=.0016+.0028*sl,r=0.;for(int i=0;i<9;i++)r+=texture(shade,vec3(s.xy+(vec2(i%3,i/3)-1.)*1.15/1024.,s.z-b));return r/9.;}
     float ggx(vec3 n,vec3 v,vec3 l,float ro){vec3 h=normalize(v+l);float a=ro*ro,nh=max(dot(n,h),0.),d=nh*nh*(a*a-1.)+1.;return a*a/(3.1416*d*d)*max(dot(n,l),0.)/max(.12,4.*max(dot(n,v),.08)*.5);}
     vec3 sky(vec3 d,float ro){float u=d.y;vec3 c=mix(vec3(.055,.045,.04),vec3(.16,.21,.30),smoothstep(-.6,.7,u));c+=vec3(1.5,1.25,.95)*exp(-pow(max(0.,1.-dot(d,KD))/(.10+ro*.8),1.))*.55;c+=vec3(.45,.65,1.)*pow(max(0.,dot(d,normalize(right*1.+vec3(0,.25,0)))),mix(18.,3.,ro))*.8;return c;}
     vec3 film(vec3 x){x*=1.05;x=(x*(2.51*x+.03))/(x*(2.43*x+.59)+.14);return pow(clamp(x,0.,1.),vec3(1./2.2));}`;
   const BODY = `
-    float seg(vec2 p,vec2 a,vec2 b){vec2 e=b-a,q=p-a;return length(q-e*clamp(dot(q,e)/dot(e,e),0.,1.));}
-    void main(){if(W.y<.001)discard;vec3 n=normalize(N),V=normalize(eye-W),R=normalize(right*.92+vec3(0.,.28,0.)-V*.35),K2=normalize(-right*.75+vec3(0.,.1,0.)+V*.3);if(dot(n,V)<0.)n=-n;float s=shadow(W,n),ao=aux.x,gl=aux.y;vec3 a=pow(col.rgb,vec3(2.2)),KC=vec3(2.45,2.22,1.98),RC=vec3(.62,.86,1.25);int m=mt;vec3 q=vec3(abs(L.x),L.yz);
-      vec2 ld=vec2(.139,-.990);float lt=dot(q.xy-vec2(9.5,0.),ld),lx=dot(q.xy-vec2(9.5,0.),vec2(.990,.139));bool cloth=false;float seam=0.,band=0.;
-      ${'/*WEAR*/'}
-      vec3 c;float fr=pow(1.-max(dot(n,V),0.),5.);
-      if(m==1&&!cloth){float pore=ns(L*6.)*.5+ns(L*15.)*.5;a*=look*(.93+.14*pore);a=mix(vec3(dot(a,vec3(.35,.5,.15))),a,.88);a*=mix(vec3(1.),vec3(1.06,.93,.88),(1.-ao)*.8);vec3 nn=normalize(n+(vec3(pore,fract(pore*7.3),fract(pore*3.1))-.5)*.04);
-        vec3 wr=vec3(.32,.16,.10),kd=clamp((dot(n,KD)+wr)/(1.+wr),0.,1.);kd*=kd*.35+.65;vec3 ks=pow(vec3(s),vec3(.72,.96,1.05)),ac=pow(vec3(ao),vec3(.75,1.,1.1));float up=.5+.5*n.y;
-        c=a*(KC*kd*ks+RC*pow(clamp((dot(n,R)+.2)/1.2,0.,1.),1.6)*.95+vec3(.9,.7,.5)*.20*clamp((dot(n,K2)+.4)/1.4,0.,1.)+mix(vec3(.20,.14,.11),vec3(.34,.42,.56),up)*ac*.95);
-        float rg=mix(.74,.54,gl)+.08*(pore-.5);c+=KC*s*(ggx(nn,V,KD,rg)*.7+ggx(nn,V,KD,rg*.62)*.3)*.026+RC*ggx(nn,V,R,.50)*.036;c+=sky(reflect(-V,nn),rg)*(.020+.32*fr)*ao;
-        vec3 gold=vec3(1.,.50,.09);float g=glow*(.80+.20*ns(L*vec3(1.1,.5,1.1)));c=mix(c,c*vec3(1.45,1.02,.55)+gold*(.03+.34*kd.x*mix(.5,1.,s)+.12*ao),g*.62);c+=gold*g*(.02+.50*pow(1.-max(dot(n,V),0.),2.5));
-      }else if(m==22){float g1=ns(L*3.6),g2=ns(L*8.5),g=g1*.6+g2*.4;n=normalize(n+(vec3(g1,g2,fract(g1*5.7+g2))-.5)*wear.w);a*=.65+.7*g;c=a*(KC*s*(.3+.7*max(dot(n,KD),0.))+RC*(max(dot(n,R),0.)*.9+fr*2.)+vec3(.35,.42,.55)*ao)+RC*.016*pow(1.-max(dot(normalize(N),V),0.),2.)+KC*s*ggx(normalize(N),V,KD,.6)*.012;}
+    in vec3 gar;
+    uniform int outfit;
+    uniform vec3 dye,dye2,trim,stitch;
+    uniform float matte;
+
+    float threadLine(float d,float width,float aa){
+      return smoothstep(-width-aa,-width+aa,d)-smoothstep(width-aa,width+aa,d);
+    }
+    void main(){
+      vec3 gaa = max(fwidth(gar) * 0.75, vec3(0.02));
+      vec3 mask=1.-smoothstep(-gaa,gaa,gar);
+      float mTop=mask.x,mBot=mask.y,mTrim=mask.z;
+      float pixel=length(fwidth(L));
+      if(W.y<.001)discard;
+      vec3 n=normalize(N),V=normalize(eye-W),R=normalize(right*.92+vec3(0.,.28,0.)-V*.35),K2=normalize(-right*.75+vec3(0.,.1,0.)+V*.3);
+      if(dot(n,V)<0.)n=-n;
+      float s=shadow(W,n),ao=aux.x,gl=aux.y;
+      vec3 a=pow(col.rgb,vec3(2.2)),KC=vec3(2.45,2.22,1.98),RC=vec3(.62,.86,1.25);
+      int m=mt;
+      vec3 c;float edge=1.-clamp(dot(n,V),0.,1.),fr=pow(edge,5.);
+      if(m==1){
+        float fine=1.-smoothstep(.045,.32,pixel);
+        vec3 grain=vec3(ns(L*6.),ns(L*9.+3.),ns(L*13.+7.))-.5;
+        a*=look*(1.+.10*grain.x*fine);
+        a=mix(vec3(dot(a,vec3(.35,.5,.15))),a,.88)*mix(vec3(1.),vec3(1.06,.93,.88),(1.-ao)*.8);
+        // Premultiplied fabric coverage keeps fractional edges continuous over skin.
+        vec3 bottom=pow(dye2,vec3(2.2))+.004;
+        vec3 fabric=mix(vec3(0.),bottom,mBot);
+        fabric=mix(fabric,pow(dye,vec3(2.2)),mTop);
+        fabric=mix(fabric,pow(trim,vec3(2.2)),mTrim);
+        float cloth=mix(mix(mBot,1.,mTop),1.,mTrim);
+        float seam=mix(threadLine(gar.y+.74,.14,gaa.y)*mBot,threadLine(gar.x+.55,.12,gaa.x),mTop);
+        seam=mix(seam,threadLine(gar.z+.32,.085,gaa.z),mTrim);
+        if(outfit==0){
+          float waist=smoothstep(0.,3.,L.y)*threadLine(gar.y+.82,.065,gaa.y);
+          fabric=mix(fabric,pow(stitch,vec3(2.2))*cloth,.24*waist);
+        }
+        vec3 fq=L*vec3(.5,.16,.5);
+        float f0=ns(fq);
+        vec3 fold=vec3(ns(fq+vec3(.4,0,0))-f0,0.,ns(fq+vec3(0,0,.4))-f0);
+        float knit=sin((L.x+L.z)*29.+sin(L.y*24.))*sin(L.y*32.)*(1.-smoothstep(.055,.20,pixel));
+        vec3 nn=normalize(n+mix(grain*.028*fine,-fold*.5*wear.z,cloth));
+        float g=glow*(.88+.12*ns(L*vec3(1.1,.5,1.1)));
+        fabric=mix(fabric,vec3(.68,.39,.025)*cloth,.44*g);
+        fabric*= (1.+.035*knit+.05*(f0-.5))*(1.-.23*seam);
+        a=mix(a,vec3(.82,.46,.04),.32*g)*(1.-cloth)+fabric;
+        vec3 wr=mix(vec3(.34,.17,.10),vec3(.16),cloth);
+        vec3 kd=clamp((dot(nn,KD)+wr)/(1.+wr),0.,1.);
+        kd*=mix(kd*.35+.65,vec3(1.),cloth);
+        vec3 ks=pow(vec3(s),mix(vec3(.72,.96,1.05),vec3(1.),cloth));
+        vec3 ac=pow(vec3(ao),mix(vec3(.75,1.,1.1),vec3(1.),cloth));
+        float up=.5+.5*nn.y;
+        c=a*(KC*kd*ks+RC*pow(clamp((dot(nn,R)+.2)/1.2,0.,1.),1.6)*.95
+          +vec3(.9,.7,.5)*.20*clamp((dot(nn,K2)+.4)/1.4,0.,1.)+mix(vec3(.20,.14,.11),vec3(.34,.42,.56),up)*ac*.95);
+        float rg=mix(.70-.10*gl+.025*grain.x*fine,.76+.09*matte,cloth);
+        float spec=mix(.026,.0035,cloth);
+        c+=KC*s*spec*(ggx(nn,V,KD,rg)*.93+ggx(nn,V,KD,rg*.62)*.07*(1.-cloth));
+        c+=RC*ggx(nn,V,R,rg)*mix(.026,.0035,cloth);
+        c+=sky(reflect(-V,nn),rg)*(.020+.13*fr)*ao*(1.-cloth);
+        c+=(a*.18+.004)*edge*edge*cloth*(RC+KC*s*.35)*(1.-.45*matte);
+        c+=vec3(1.,.68,.08)*g*(.022+.28*pow(edge,2.2))*(1.-.22*seam*cloth);
+      }else if(m==22){
+        float g1=ns(L*3.6),g2=ns(L*8.5),g=g1*.6+g2*.4;
+        n=normalize(n+(vec3(g1,g2,fract(g1*5.7+g2))-.5)*wear.w);
+        a*=.65+.7*g;
+        vec3 rim=vec3(.83,.67,.53);
+        c=a*(KC*s*(.3+.7*max(dot(n,KD),0.))+rim*(max(dot(n,R),0.)*.7+fr)+vec3(.41,.36,.32)*ao)
+          +rim*.007*edge*edge+KC*s*ggx(normalize(N),V,KD,.6)*.012;
+      }
       else if(m==23){vec3 hp=(L-vec3(0.,70.2,6.4))/1.065;vec3 u=hp.z<-16.2?vec3(L.x*2.6,L.y*.10,L.z*2.6):vec3(atan(hp.x,hp.y+3.5)*15.,hp.z*.14,1.);float g=ns(u)*.55+ns(u*vec3(3.1,2.,3.1))*.45;n=normalize(n+vec3(ns(u*2.+3.)-.5,0.,ns(u*2.+9.)-.5)*.55);vec3 T=normalize(cross(n,cross(vec3(0,1,0),n))+1e-4);a*=.55+.9*g;c=a*(KC*s*(.3+.7*max(dot(n,KD),0.))+RC*(max(dot(n,R),0.)*.8+fr)+vec3(.35,.42,.55)*ao);float th=dot(T,normalize(KD+V)),t2=dot(T,normalize(R+V));c+=(KC*s*vec3(1.,.72,.5)*pow(max(0.,1.-th*th),26.)*.050+RC*pow(max(0.,1.-t2*t2),18.)*.030)*(.4+g)*ao;}
-      else if(cloth){vec3 fq=L*vec3(.5,.16,.5);float f0=ns(fq);vec3 e=vec3(ns(fq+vec3(.4,0,0))-f0,0.,ns(fq+vec3(0,0,.4))-f0);n=normalize(n-e*.55*wear.z);float wv=.94+.08*ns(L*5.);a*=wv;c=a*(KC*s*clamp((dot(n,KD)+.18)/1.18,0.,1.)+RC*max(dot(n,R)+.1,0.)+vec3(.9,.7,.5)*.18*clamp((dot(n,K2)+.4)/1.4,0.,1.)+mix(vec3(.20,.17,.16),vec3(.36,.44,.58),.5+.5*n.y)*ao);
-        c+=(a*.35+.010)*pow(1.-max(dot(n,V),0.),3.)*(RC*1.2+KC*s*.4)+KC*s*ggx(n,V,KD,.46)*.018+RC*ggx(n,V,R,.45)*.02;c*=1.-.45*seam;vec3 gold=vec3(1.,.50,.09);c+=gold*glow*(.07+.34*clamp(dot(n,KD)*.6+.4,0.,1.)*mix(.5,1.,s)+.55*pow(1.-max(dot(n,V),0.),2.2));}
       else{c=a*(KC*s*max(dot(n,KD)*.85+.15,0.)+RC*max(dot(n,R),0.)*.8+mix(vec3(.22,.20,.19),vec3(.38,.46,.60),.5+.5*n.y)*ao);c+=KC*s*ggx(n,V,KD,1.-gl*.7)*.03+sky(reflect(-V,n),.5)*fr*.25;if(m==3)c*=.6;}
       o=vec4(film(c),1.);}`;
   let G = null, dead = false;
@@ -107,22 +221,13 @@
     try {
       const cv = document.createElement('canvas'), gl = cv.getContext('webgl2', { alpha: true, antialias: true, premultipliedAlpha: true, powerPreference: 'low-power' }); if (!gl) throw Error('webgl2');
       const jobs = [], build = (vs, fs) => { const p = gl.createProgram(), sh = [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]].map(([t, s]) => { const h = gl.createShader(t); gl.shaderSource(h, HEAD + s); gl.compileShader(h); gl.attachShader(p, h); return h; }); gl.linkProgram(p); const o = { p, sh, u: {} }; jobs.push(o); return o; };
-      const vb = SKIN + `uniform float puff;uniform vec4 wear;out vec3 W,N,L;out vec4 col;out vec3 aux;out float glow;flat out int mt;void main(){vec3 q=rest();L=q;mat4x3 M=B(b.x)*w.x+B(b.y)*w.y+B(b.z)*w.z+B(b.w)*w.w;W=M*vec4(q*.01,1.);N=mat3(M)*n.xyz;col=vec4(c.rgb,1.);mt=int(c.a*255.+.5);aux=a.xyz;glow=clamp(heat[mu.x]*float(mu.z)/255.+heat[mu.y]*float(mu.w)/255.,0.,1.);gl_Position=vp*vec4(W,1.);}`;
-      const wear = `/*WEAR*/`, P = {
-        body: build(vb, FS + BODY.replace(wear, `if(m==1&&q.y<62.){vec3 cc;float d=wearAt(q,L,lt,lx,cc,band,seam);if(d<0.){cloth=true;a=pow(cc,vec3(2.2));}}`).replace('float seg(', `uniform int outfit;uniform vec3 dye,dye2;float seg0(vec2 p,vec2 a,vec2 b){vec2 e=b-a,q=p-a;return length(q-e*clamp(dot(q,e)/dot(e,e),0.,1.));}
-          float wearAt(vec3 q,vec3 L,float lt,float lx,out vec3 cc,out float band,out float seam){cc=dye2;band=0.;seam=0.;float at=dot(q.xy-vec2(wear.x,47.),vec2(.643,-.766));bool hand=at>10.&&q.x>wear.x+5.5&&q.y>-16.;if(hand&&outfit!=3)return 1.;
-            // below the waist: shorts for him, leggings for the women
-            float hem=outfit==0?25.5+.05*L.z:78.;float low=max(q.y-6.,q.y<-6.?lt-hem:-9.);if(low<0.&&!hand){band=smoothstep(2.9,2.6,6.-q.y);float line=smoothstep(.34,.18,abs(6.-q.y-2.1));cc=mix(mix(dye2,dye2*1.5+.02,band),vec3(.80,.60,.27),line*.9);seam=smoothstep(.55,.1,abs(6.-q.y-2.9))*(1.-band)+smoothstep(.9,.2,abs(lt-hem+1.1))*step(q.y,-6.)*.5;if(outfit!=0||true){float st=smoothstep(.30,.12,abs(L.z+.6))*step(q.y,-3.)*step(0.,lx);seam=max(seam,st*.55);}return low;}
-            if(outfit==0||q.y<0.)return 1.;
-            // tops: 1 scooped vest over a darker layer, 2 fitted top with thin straps, 3 short-sleeved tee
-            float f=step(0.,L.z),neck,edge;if(outfit==1){float dip=f>.5?40.5:44.;neck=length(vec2(q.x/7.2,max(0.,(51.-q.y))/(51.-dip)))-1.;float armh=length(vec2((q.x-19.5)/8.,(q.y-43.)/(q.y>43.?14.:9.)))-1.;edge=min(neck*6.,armh*6.);float under=min((length(vec2(q.x/7.2,max(0.,(51.-q.y))/(51.-dip-3.2)))-1.)*6.,99.);if(q.y>50.8&&q.x<5.2)return 1.;if(edge<0.){float in2=(length(vec2(q.x/5.2,max(0.,(51.-q.y))/(51.-dip-2.8)))-1.)*5.;if(armh>0.&&in2>0.&&neck<0.){cc=vec3(.035,.037,.043);seam=smoothstep(.5,.1,in2);return -1.;}return 1.;}cc=dye;seam=smoothstep(.75,.15,edge);return -edge;}
-            if(outfit==2){float line=f>.5?41.7+1.3*smoothstep(3.,10.,q.x):40.;float armh=length(vec2((q.x-20.)/8.,(q.y-37.)/11.))-1.;float strap=abs(q.x-(9.6+.10*(q.y-43.)))-.62;bool on=q.y<line&&armh>0.&&q.x<19.;if(on){seam=smoothstep(.75,.15,min(line-q.y,armh*7.));cc=dye;return -1.;}if(strap<0.&&q.y>=line-1.){cc=dye*1.03;seam=smoothstep(.25,.02,-strap)*.6;return -1.;}return 1.;}
-            float ring=length(vec2(q.x/7.6,(52.5-q.y)/(f>.5?7.4:3.4)))-1.;if(q.y>52.5&&q.x<7.6)return 1.;float cuff=at-13.5;if(at>4.&&q.x>18.&&cuff>0.)return 1.;if(ring<0.)return 1.;cc=dye;seam=max(smoothstep(.16,.03,ring)*.8,smoothstep(.9,.2,-cuff)*step(18.,q.x)*step(4.,at));return -1.;}
-          float seg(`)),
+      const vb = SKIN + `out vec3 W,N,gar;out vec4 col;out vec3 aux;out float glow;flat out int mt;void main(){vec3 q=rest();gar=vec3((p.w-.5)*8.,m0.w*4.,m1.w*4.);mat4x3 M=B(b.x)*w.x+B(b.y)*w.y+B(b.z)*w.z+B(b.w)*w.w;W=M*vec4(q*.01,1.);N=mat3(M)*n.xyz;col=vec4(c.rgb,1.);mt=int(c.a*255.+.5);aux=a.xyz;glow=clamp(heat[mu.x]*float(mu.z)/255.+heat[mu.y]*float(mu.w)/255.,0.,1.);gl_Position=vp*vec4(W,1.);}`;
+      const P = {
+        body: build(vb, FS + BODY),
         depth: build(SKIN + `void main(){vec3 q=rest();mat4x3 M=B(b.x)*w.x+B(b.y)*w.y+B(b.z)*w.z+B(b.w)*w.w;gl_Position=vp*vec4(M*vec4(q*.01,1.),1.);}`, `void main(){}`),
-        eye: build(`layout(location=0)in vec3 p;uniform mat4 vp;uniform mat4x3 M;uniform vec3 at;uniform float sc;out vec3 q,W,N;out float hy;void main(){q=p;vec3 e=p*1.21*(1.+.055*smoothstep(.50,0.,length(p.xy))*step(0.,p.z));vec3 h=e+at;hy=e.y;W=M*vec4(h*sc,1.);N=mat3(M)*p;gl_Position=vp*vec4(W,1.);}`, FS.replace('in vec3 W,N,L;in vec4 col;in vec3 aux;in float glow;flat in int mt;', 'in vec3 q,W,N;in float hy;').replace('uniform vec4 wear;', 'uniform float blink;') + `void main(){vec3 n=normalize(N),V=normalize(eye-W);float s=shadow(W,n),r=length(q.xy),an=atan(q.y,q.x),R=.47,k=clamp((r-.17)/(R-.17),0.,1.),fi=ns(vec3(an*6.,r*9.,2.));vec3 c=mix(vec3(.40,.375,.35),vec3(.38,.25,.21),smoothstep(.55,1.,r)*.5);vec3 ir=mix(vec3(.075,.030,.012),vec3(.026,.011,.006),k)*(.6+.9*fi)*(1.-.7*smoothstep(.75,1.,k));ir=mix(vec3(.004),ir,smoothstep(.15,.19,r));c=mix(ir,c,smoothstep(R-.03,R+.03,r));float sh=smoothstep(.62,.15,hy)*mix(1.,.6,smoothstep(.6,1.,r));vec3 l=vec3(2.45,2.22,1.98)*s*clamp(dot(n,KD)*.6+.4,0.,1.)*.75+vec3(.42,.46,.54);c*=l*mix(.28,1.,sh);vec3 H=normalize(KD+V);c+=vec3(1.)*(pow(max(dot(n,H),0.),260.)*1.6*s+pow(max(dot(n,normalize(V+vec3(0,.55,0)+right*-.25)),0.),420.)*.8)*sh;c+=sky(reflect(-V,n),.05)*.018;o=vec4(film(c),1.);}`),
+        eye: build(`layout(location=0)in vec3 p;uniform mat4 vp;uniform mat4x3 M;uniform vec3 at;uniform float sc;out vec3 q,W,N;out float hy;void main(){q=p;vec3 e=p*1.21*(1.+.055*(1.-smoothstep(0.,.50,length(p.xy)))*step(0.,p.z));vec3 h=e+at;hy=e.y;W=M*vec4(h*sc,1.);N=mat3(M)*p;gl_Position=vp*vec4(W,1.);}`, FS.replace('in vec3 W,N,L;in vec4 col;in vec3 aux;in float glow;flat in int mt;', 'in vec3 q,W,N;in float hy;').replace('uniform vec4 wear;', 'uniform float blink;') + `void main(){vec3 n=normalize(N),V=normalize(eye-W);float s=shadow(W,n),r=length(q.xy),an=atan(q.y,q.x),R=.47,k=clamp((r-.17)/(R-.17),0.,1.),fi=ns(vec3(an*6.,r*9.,2.));vec3 c=mix(vec3(.345,.32,.305),vec3(.32,.225,.20),smoothstep(.55,1.,r)*.5);vec3 ir=mix(vec3(.075,.030,.012),vec3(.026,.011,.006),k)*(.6+.9*fi)*(1.-.7*smoothstep(.75,1.,k));ir=mix(vec3(.004),ir,smoothstep(.15,.19,r));c=mix(ir,c,smoothstep(R-.03,R+.03,r));float sh=(1.-smoothstep(.035,.53,hy+.13*r+.40*blink))*mix(1.,.64,smoothstep(.6,1.,r));vec3 l=vec3(2.45,2.22,1.98)*s*clamp(dot(n,KD)*.6+.4,0.,1.)*.75+vec3(.42,.46,.54);c*=l*mix(.28,1.,sh);vec3 H=normalize(KD+V);c+=vec3(1.)*(pow(max(dot(n,H),0.),260.)*1.6*s+pow(max(dot(n,normalize(V+vec3(0,.55,0)+right*-.25)),0.),420.)*.8)*sh;c+=sky(reflect(-V,n),.05)*.018;o=vec4(film(c),1.);}`),
         thing: build(`layout(location=0)in vec4 p;layout(location=1)in vec4 n;layout(location=2)in vec4 c;layout(location=3)in vec4 a;uniform vec3 lo,size;uniform mat4 vp;uniform mat4x3 M;uniform vec4 tint;out vec3 W,N,L;out vec4 col;out vec3 aux;out float glow;flat out int mt;void main(){vec3 q=lo+p.xyz*size;L=q;W=M*vec4(q*.01,1.);N=transpose(inverse(mat3(M)))*n.xyz;bool own=tint.a<.5;col=vec4(own?c.rgb:tint.rgb,1.);mt=own?int(c.a*255.+.5):int(tint.a);aux=own?a.xyz:vec3(1.,mt==6?.75:.4,0.);glow=0.;gl_Position=vp*vec4(W,1.);}`, FS + `void main(){vec3 n=normalize(N),V=normalize(eye-W),R=normalize(right*.92+vec3(0.,.28,0.)-V*.35);if(dot(n,V)<0.)n=-n;float s=shadow(W,n),ao=aux.x,gl=aux.y,fr=pow(1.-max(dot(n,V),0.),5.);vec3 a=pow(col.rgb,vec3(2.2)),KC=vec3(2.45,2.22,1.98),RC=vec3(.62,.86,1.25);bool metal=mt==6;float ro=mt==5||metal?1.-gl*.8:.62;vec3 F0=metal?a:vec3(.05),c=a*(metal?.12:1.)*(KC*s*max(dot(n,KD),0.)+RC*max(dot(n,R),0.)+vec3(.3,.36,.46)*ao);c+=(F0+(1.-F0)*fr*.6)*(sky(reflect(-V,n),ro)*ao+KC*s*ggx(n,V,KD,ro)*.6+RC*ggx(n,V,R,ro)*.7);o=vec4(film(c),1.);}`),
-        floor: build(`uniform mat4 vp;uniform vec4 area;uniform float y0;out vec3 W;void main(){vec2 q=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;W=vec3(area.x+q.x*area.z,y0,area.y+q.y*area.w);gl_Position=vp*vec4(W,1.);}`, FS.replace('in vec3 W,N,L;in vec4 col;in vec3 aux;in float glow;flat in int mt;', 'in vec3 W;') + `uniform vec4 MR;uniform float MAT;uniform vec3 ctr;uniform vec4 blob[8];uniform float reach;void main(){float s=shadow(W,vec3(0,1,0)),ao=0.;for(int i=0;i<8;i++){vec3 d=blob[i].xyz-W;float r=blob[i].w,l=length(d);if(r>0.)ao=max(ao,clamp(r*r/(l*l)*max(0.,d.y/l+.25)*1.15,0.,1.));}float a=clamp((1.-s)*.46+ao*.45,0.,.78)*smoothstep(reach,reach*.45,length(W.xz-ctr.xz));vec2 m=abs(W.xz-MR.xy)-MR.zw+.06;float d=length(max(m,0.))+min(max(m.x,m.y),0.)-.06,f=length(fwidth(W.xz))*.75;if(MAT>.5){float on=1.-smoothstep(-f,f,d),line=smoothstep(.0065+f,.0065-f*.2,abs(d+.045));float g=.94+.12*ns(W*vec3(60.));vec3 mc=mix(vec3(.050,.150,.215)*g,vec3(.62,.42,.15),line)*(vec3(1.35,1.25,1.1)*mix(.42,1.,s)*(1.-ao*.6)+.12);o=mix(vec4(0.,0.,0.,a),vec4(film(mc),1.),on);}else o=vec4(0.,0.,0.,a);o.rgb*=o.a;}`),
+        floor: build(`uniform mat4 vp;uniform vec4 area;uniform float y0;out vec3 W;void main(){vec2 q=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;W=vec3(area.x+q.x*area.z,y0,area.y+q.y*area.w);gl_Position=vp*vec4(W,1.);}`, FS.replace('in vec3 W,N,L;in vec4 col;in vec3 aux;in float glow;flat in int mt;', 'in vec3 W;') + `uniform vec4 MR;uniform float MAT;uniform vec3 ctr;uniform vec4 blob[8];uniform float reach;void main(){float s=shadow(W,vec3(0,1,0)),ao=0.;for(int i=0;i<8;i++){vec3 d=blob[i].xyz-W;float r=blob[i].w,l=length(d);if(r>0.)ao=max(ao,clamp(r*r/(l*l)*max(0.,d.y/l+.25)*1.15,0.,1.));}float a=clamp((1.-s)*.46+ao*.45,0.,.78)*(1.-smoothstep(reach*.45,reach,length(W.xz-ctr.xz)));vec2 m=abs(W.xz-MR.xy)-MR.zw+.06;float d=length(max(m,0.))+min(max(m.x,m.y),0.)-.06,f=max(.00001,length(fwidth(W.xz))*.75);if(MAT>.5){float on=1.-smoothstep(-f,f,d),line=1.-smoothstep(.0065-f*.2,.0065+f,abs(d+.045));float g=.94+.12*ns(W*vec3(60.));vec3 mc=mix(vec3(.050,.150,.215)*g,vec3(.62,.42,.15),line)*(vec3(1.35,1.25,1.1)*mix(.42,1.,s)*(1.-ao*.6)+.12);o=mix(vec4(0.,0.,0.,a),vec4(film(mc),1.),on);}else o=vec4(0.,0.,0.,a);o.rgb*=o.a;}`),
         simple: build(`layout(location=0)in vec4 p;uniform vec3 lo,size;uniform mat4 vp;uniform mat4x3 M;void main(){gl_Position=vp*vec4(M*vec4((lo+p.xyz*size)*.01,1.),1.);}`, `void main(){}`),
       };
       const par = gl.getExtension('KHR_parallel_shader_compile'), g = { cv, gl, P, ok: null, meshes: {} };
@@ -153,29 +258,44 @@
   }
   const mat4 = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3]; return o; };
   const view = (e, x, y, z) => [x[0], y[0], -z[0], 0, x[1], y[1], -z[1], 0, x[2], y[2], -z[2], 0, -dot(x, e), -dot(y, e), dot(z, e), 1];
-  const boneBuf = new Float32Array(NB * 12), heatBuf = new Float32Array(18), bulgeBuf = new Float32Array(18), BLOB = new Float32Array(32);
+  const boneBuf = new Float32Array(NB * 12), heatBuf = new Float32Array(18), bulgeL = new Float32Array(18), bulgeR = new Float32Array(18), BLOB = new Float32Array(32);
   const MUS = ['glutes', 'hips', 'quads', 'hamstrings', 'calves', 'abs', 'obliques', 'lowback', 'upback', 'lats', 'chest', 'shoulders', 'biceps', 'triceps', 'forearms', 'neck'];
   const TINT = { 5: [.17, .18, .20, 5], 6: [.62, .66, .70, 6], 7: [.80, .60, .27, 6], 8: [.10, .33, .50, 9], 9: [.40, .29, .20, 9] };
   // cam: { O eye, X, Y, Z, fov (half-height tangent), box }. Returns the canvas, or null while it is still getting ready.
   function draw(w, h, J, m, o, E, heat, cam, { who, floor = true, time = 0, phase = 0 } = {}) {
     const g = gpu(); if (!g) return null; const p = person(who), ok = g.check(); if (ok !== true || p.state !== 'ready') return null; const { gl, cv, P } = g; if (gl.isContextLost()) { G = null; return null; } const body = upload(g, p), C = p.C;
-    const X = bones(J, m, o, boneBuf, C); MUS.forEach((n, i) => { heatBuf[i] = heat(n); }); const fl = (X.flex.l + X.flex.r) / 2, kn = Math.max(X.flex.lk, X.flex.rk); bulgeBuf[12] = C.power * 1.0 * step(.25, .95, fl); bulgeBuf[13] = -C.power * .25 * step(.4, 1, fl); bulgeBuf[2] = C.power * .25 * step(.3, .9, kn); bulgeBuf[4] = C.power * .25 * step(.3, .9, kn);
+    const X = bones(J, m, o, boneBuf, C); MUS.forEach((n, i) => { heatBuf[i] = heat(n); });
+    for (const [flex, buf] of [[X.flex.l, bulgeL], [X.flex.r, bulgeR]]) {
+      const bend = step(.2, .95, flex.elbow), squat = step(.18, .9, flex.knee);
+      buf[12] = C.power * bend;
+      buf[13] = C.power * (.24 * (1 - bend) * heatBuf[13] - .18 * bend);
+      buf[2] = C.power * .36 * squat;
+      buf[4] = C.power * (.18 * squat + .29 * flex.ankle);
+      buf[11] = (.33 + .35 * C.power) * flex.raised;
+      buf[0] = (.38 + .54 * C.power) * flex.hip;
+    }
     const { O, X: R, Y: U, Z: D, fov, box } = cam, asp = w / h, vp = mat4([1 / (fov * asp), 0, 0, 0, 0, 1 / fov, 0, 0, 0, 0, (farF + nearF) / (nearF - farF), -1, 0, 0, 2 * farF * nearF / (nearF - farF), 0], view(O, R, U, D));
     // the light stands to the left of whoever is watching, so faces are always lit
     const flat = unit([D[0], 0, D[2]]), KD = unit(add(add(R.map((v) => v * -.62), [0, 1, 0], .92), flat, -.72)), rad = box.r * 1.12 + .12, lz = neg(KD), lx = unit(cross(lz, [0, 1, 0])), ly = cross(lx, lz), svp = mat4([1 / rad, 0, 0, 0, 0, 1 / rad, 0, 0, 0, 0, -1 / (rad * 2), 0, 0, 0, 0, 1], view(box.c, lx, ly, lz));
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, g.bone); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, NB * 3, 1, gl.RGBA, gl.FLOAT, boneBuf); gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.depthMask(true);
-    const cyc = (time * .23) % 1, blink = cyc > .955 ? Math.sin((cyc - .955) / .045 * Math.PI) : 0, effort = phase > .97 ? .35 + .3 * Math.sin(time * 1.9) : clamp((phase - .55) * 1.6, 0, .8);
+    const cyc = (time * .23 + C.blinkOff) % 1, blink = cyc > .955 ? Math.sin((cyc - .955) / .045 * Math.PI) : 0;
+    const breath = Math.sin(time * 1.7), effort = step(.45, 1, phase) * (.60 + .12 * breath);
     const things = []; const T = (n, M, tint) => things.push([g.meshes[n], M, tint || [0, 0, 0, 0]]), M12 = (a, t) => new Float32Array([...a[0], ...a[1], ...a[2], ...t]);
     for (const e of E) { if (e.skip) continue; if (e.mesh) { const [n, c, d, k, sidew] = e.mesh, B = base(d, sidew || [.21, .3, .93]); T(n, M12((n === 'kettlebell' ? [B[2], neg(B[1]), B[0]] : B).map((v) => v.map((q) => q * k)), c)); continue; }
       const [a, r, b, kind, colr] = e, t = TINT[colr]; if (kind === 2) { T('box', M12([[b[0] * 100, 0, 0], [0, b[1] * 100, 0], [0, 0, b[2] * 100]], a), t); continue; } const d = sub(b, a), L = len(d); if (L < 1e-4) { T('ball', M12([[r * 100, 0, 0], [0, r * 100, 0], [0, 0, r * 100]], a), t); continue; } const B = base(d, [.21, .3, .93]), S = [B[0].map((v) => v * r * 100), B[1].map((v) => v * L * 100), B[2].map((v) => v * r * 100)]; if (kind === 1) T('disc', M12(S, a), t); else { T('tube', M12(S, a), t); T('half', M12([S[0], B[1].map((v) => v * r * 100), S[2]], b), t); T('half', M12([S[0], B[1].map((v) => v * -r * 100), S[2]], a), t); } }
-    const skin = (q, mtx) => { gl.useProgram(q.p); const u = q.u; gl.uniform1i(u.bone, 1); gl.uniform3fv(u.lo, body.lo); gl.uniform3fv(u.size, body.size); u.heat && gl.uniform1fv(u.heat, heatBuf); u.bulge && gl.uniform1fv(u.bulge, bulgeBuf); u.blink && gl.uniform1f(u.blink, blink); u.effort && gl.uniform1f(u.effort, effort); gl.uniformMatrix4fv(u.vp, false, mtx); gl.bindVertexArray(body.vao); }, one = (q, [k, M]) => { gl.uniform3fv(q.u.lo, k.lo); gl.uniform3fv(q.u.size, k.size); gl.uniformMatrix4x3fv(q.u.M, false, M); gl.bindVertexArray(k.vao); gl.drawElements(gl.TRIANGLES, k.n, k.type, 0); };
+    const skin = (q, mtx) => { gl.useProgram(q.p); const u = q.u; gl.uniform1i(u.bone, 1); gl.uniform3fv(u.lo, body.lo); gl.uniform3fv(u.size, body.size); u.heat && gl.uniform1fv(u.heat, heatBuf); gl.uniform1fv(u.bulgeL, bulgeL); gl.uniform1fv(u.bulgeR, bulgeR); gl.uniform1f(u.breath, breath); gl.uniform1f(u.blink, blink); gl.uniform1f(u.effort, effort); gl.uniformMatrix4fv(u.vp, false, mtx); gl.bindVertexArray(body.vao); }, one = (q, [k, M]) => { gl.uniform3fv(q.u.lo, k.lo); gl.uniform3fv(q.u.size, k.size); gl.uniformMatrix4x3fv(q.u.M, false, M); gl.bindVertexArray(k.vao); gl.drawElements(gl.TRIANGLES, k.n, k.type, 0); };
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, null); gl.bindFramebuffer(gl.FRAMEBUFFER, g.fb); gl.viewport(0, 0, 1024, 1024); gl.clear(gl.DEPTH_BUFFER_BIT); skin(P.depth, svp); gl.drawElements(gl.TRIANGLES, body.n, body.type, 0); gl.useProgram(P.simple.p); gl.uniformMatrix4fv(P.simple.u.vp, false, svp); for (const t of things) one(P.simple, t);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.bindTexture(gl.TEXTURE_2D, g.shadow);
-    const light = (q) => { const u = q.u; u.shade && gl.uniform1i(u.shade, 0); u.eye && gl.uniform3fv(u.eye, O); u.right && gl.uniform3fv(u.right, R); u.KD && gl.uniform3fv(u.KD, KD); u.svp && gl.uniformMatrix4fv(u.svp, false, svp); u.look && gl.uniform3fv(u.look, C.skin); u.wear && gl.uniform4f(u.wear, (C.shoulder || .185) * 100, 0, C.drape || .35, C.curl ?? 1.1); };
+    const light = (q) => { const u = q.u; u.shade && gl.uniform1i(u.shade, 0); u.eye && gl.uniform3fv(u.eye, O); u.right && gl.uniform3fv(u.right, R); u.KD && gl.uniform3fv(u.KD, KD); u.svp && gl.uniformMatrix4fv(u.svp, false, svp); u.look && gl.uniform3fv(u.look, C.skin); u.wear && gl.uniform4f(u.wear, C.shoulder * 100, 0, C.drape, C.curl); };
     { const u = P.floor.u, c = box.c; gl.useProgram(P.floor.p); light(P.floor); gl.uniformMatrix4fv(u.vp, false, vp); gl.uniform4f(u.area, c[0], c[2], box.r * 2.2 + .6, box.r * 2.2 + .6); gl.uniform1f(u.y0, 0); gl.uniform1f(u.reach, box.r * 1.6 + .5); gl.uniform1f(u.MAT, m.mat && floor ? 1 : 0); gl.uniform4f(u.MR, (box.lo[0] + box.hi[0]) / 2, 0, Math.max(.9, (box.hi[0] - box.lo[0]) / 2 - .02), .36); gl.uniform3fv(u.ctr, c);
       [[J.P, .13], [J.W, .12], [add(J.N, J.up.u, -.1), .13], [J.r.knee, .06], [J.l.knee, .06], [add(J.r.ankle, J.r.sole, .03), .075], [add(J.l.ankle, J.l.sole, .03), .075], [J.head, .09]].forEach(([q, r], i) => BLOB.set([...q, floor ? r : 0], i * 4)); gl.uniform4fv(u.blob, BLOB); if (floor) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.bindVertexArray(g.empty); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.disable(gl.BLEND); gl.depthMask(true); } }
-    skin(P.body, vp); light(P.body); gl.uniform1i(P.body.u.outfit, C.outfit); gl.uniform3fv(P.body.u.dye, C.top || [0, 0, 0]); gl.uniform3fv(P.body.u.dye2, C.bottom); gl.drawElements(gl.TRIANGLES, body.n, body.type, 0);
+    skin(P.body, vp); light(P.body);
+    const u = P.body.u;
+    gl.uniform1i(u.outfit, C.outfit); gl.uniform1f(u.matte, C.matte);
+    gl.uniform3fv(u.dye, C.top || C.bottom); gl.uniform3fv(u.dye2, C.bottom);
+    gl.uniform3fv(u.trim, C.trim); gl.uniform3fv(u.stitch, C.stitch || C.trim);
+    gl.drawElements(gl.TRIANGLES, body.n, body.type, 0);
     gl.useProgram(P.eye.p); light(P.eye); gl.uniformMatrix4fv(P.eye.u.vp, false, vp); { const [Mh, Th] = X.head, e0 = add(Th, at(Mh, EYES.p)); gl.uniformMatrix4x3fv(P.eye.u.M, false, M12(Mh, e0)); gl.uniform1f(P.eye.u.sc, EYES.s); P.eye.u.blink && gl.uniform1f(P.eye.u.blink, blink); const k = g.meshes.eye; gl.bindVertexArray(k.vao); for (const s of [-1, 1]) { gl.uniform3f(P.eye.u.at, s * 3.12, 0, 0); gl.drawElements(gl.TRIANGLES, k.n, k.type, 0); } }
     if (things.length) { gl.useProgram(P.thing.p); light(P.thing); gl.uniformMatrix4fv(P.thing.u.vp, false, vp); for (const t of things) { gl.uniform4fv(P.thing.u.tint, t[2]); one(P.thing, t); } } gl.bindVertexArray(null); return cv;
   }
@@ -183,10 +303,10 @@
   /* ---------------- The team ---------------- */
   // Original people. skin multiplies the painted tone; outfit: 0 shorts, 1 layered vest, 2 fitted top, 3 tee.
   const CAST = {
-    david: { name: 'David', file: 'fitness-david.bin', skin: [.56, .62, .74], outfit: 0, bottom: [.075, .085, .115], power: .75, curl: 1.15 },
-    grace: { name: 'Grace', file: 'fitness-grace.bin', skin: [.86, .88, .92], outfit: 1, shoulder: .166, top: [.36, .37, .39], bottom: [.060, .062, .072], power: .3, curl: 1.25 },
-    naomi: { name: 'Naomi', file: 'fitness-naomi.bin', skin: [.42, .45, .56], outfit: 2, shoulder: .166, top: [.62, .64, .67], bottom: [.085, .125, .20], power: .4, curl: .55 },
-    anna: { name: 'Anna', file: 'fitness-anna.bin', skin: [1.0, 1.06, 1.12], outfit: 3, shoulder: .166, top: [.20, .215, .235], bottom: [.050, .052, .060], power: .3, drape: .9 },
+    david: { name: 'David', file: 'fitness-david.bin', skin: [.56, .62, .74], outfit: 0, shoulder: .185, palm: 1.04, bottom: [.098, .141, .200], trim: [.176, .216, .275], stitch: [.659, .522, .306], power: .75, drape: .40, curl: 1.15, matte: .35, blinkOff: 0 },
+    grace: { name: 'Grace', file: 'fitness-grace.bin', skin: [.86, .88, .92], outfit: 1, shoulder: .168, palm: .96, top: [.431, .529, .557], bottom: [.122, .149, .173], trim: [.094, .239, .271], power: .32, drape: .38, curl: 1.15, matte: .25, blinkOff: .27 },
+    naomi: { name: 'Naomi', file: 'fitness-naomi.bin', skin: [.42, .45, .56], outfit: 2, shoulder: .164, palm: .95, top: [.902, .898, .863], bottom: [.122, .208, .322], trim: [.204, .302, .420], power: .42, drape: .35, curl: .50, matte: .25, blinkOff: .54 },
+    anna: { name: 'Anna', file: 'fitness-anna.bin', skin: [1, 1.06, 1.12], outfit: 3, shoulder: .165, palm: .96, top: [.243, .357, .384], bottom: [.133, .153, .180], trim: [.176, .271, .294], power: .30, drape: .85, curl: .95, matte: 1, blinkOff: .81 },
   };
   const ORDER = Object.keys(CAST);
   // The whole team takes turns, or one chosen person shows everything. A ride keeps the same rider.

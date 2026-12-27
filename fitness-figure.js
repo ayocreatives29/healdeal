@@ -65,7 +65,7 @@
   function poseAt(m, time) {
     const r = prepare(m), K = r.keys;
     if (m.ride) return ride(m, time);
-    if (K.length === 1) { const s = Math.sin(time * 1.7), o = { ...K[0] }; o.p = add(o.p, [0, .004 * s, 0]); return { o, cue: K[0].cue, phase: 1 }; }
+    if (K.length === 1) { const s = Math.sin(time * 1.7), o = { ...K[0] }; o.p = add(o.p, [0, .0015 * s, 0]); return { o, cue: K[0].cue, phase: 1 }; }
     let t = time % r.total;
     for (let i = 0; i < K.length; i++) {
       const a = K[i], b = K[(i + 1) % K.length], w = a.w || 0, d = a.d || 1.4; if (t < w) return { o: a, cue: a.hold || a.cue, phase: a.on ?? .6 }; t -= w;
