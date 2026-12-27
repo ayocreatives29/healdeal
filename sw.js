@@ -1,6 +1,6 @@
 // Keeps Divine Life (formerly HealDeal) working offline. Bump VERSION whenever app files change.
-const VERSION = 'healdeal-21';
-const SHELL = ['fitness.css', 'fitness-data.js', 'fitness-plan.js', 'fitness-figure.js', 'fitness.js', 'fitness-figures.webp', 'practice-words.js', 'practice-questions.js', 'practice.js', 'practice-voice.bin', 'ci-gl.js', 'lampstand.js', 'lampstand.bin', 'lampstand.webp', 'homecoming.enc', 'homecoming.js', 'homecoming-poster.webp', 'film.js', 'media/heavens-opened-final.webp', 'media/heavens-opened-poster.webp', './', 'jordan.webp', 'support.webp', 'wipe.webp', 'dove.webp', 'shot2a.webp', 'shot2b.webp', 'shot2c.webp', 'shot3a.webp', 'shot3b.webp', 'index.html', 'styles.css', 'therapy.js', 'meditation.js', 'baptism.js', 'depth.js', 'app.js', 'manifest.webmanifest', 'content.enc.json',
+const VERSION = 'healdeal-22';
+const SHELL = ['fitness.css', 'fitness-data.js', 'fitness-plan.js', 'fitness-figure.js', 'fitness-body.js', 'fitness-weights.bin', 'fitness.js', 'fitness-figures.webp', 'practice-words.js', 'practice-questions.js', 'practice.js', 'practice-voice.bin', 'ci-gl.js', 'lampstand.js', 'lampstand.bin', 'lampstand.webp', 'homecoming.enc', 'homecoming.js', 'homecoming-poster.webp', 'film.js', 'media/heavens-opened-final.webp', 'media/heavens-opened-poster.webp', './', 'jordan.webp', 'support.webp', 'wipe.webp', 'dove.webp', 'shot2a.webp', 'shot2b.webp', 'shot2c.webp', 'shot3a.webp', 'shot3b.webp', 'index.html', 'styles.css', 'therapy.js', 'meditation.js', 'baptism.js', 'depth.js', 'app.js', 'manifest.webmanifest', 'content.enc.json',
   'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'];
 
 self.addEventListener('install', (e) => {

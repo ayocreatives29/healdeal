@@ -91,3 +91,13 @@ body.focus:has(.fit-run) { background: #0b2233; } body.focus:has(.fit-run) main 
 @media (max-width: 430px) { .tabbar a { flex-direction: column; gap: 1px; padding: 5px 2px; font-size: 12px; } }
 @media (max-width: 359px) { .fit-week { margin: 0 -10px; } .fit-week .fit-dot { width: 32px; height: 32px; } }
 @media (max-width: 869px) and (max-height: 760px) { .fit-hero:not(.solo) > .fit-figure { height: 168px; margin-top: 8px; } .fit-hero-text { padding-top: 6px; } }
+.fit-run header { flex-wrap: wrap; } .fit-left { flex: 1 0 100%; display: flex; justify-content: space-between; gap: 12px; margin: 0; padding: 0 12px; min-height: 26px; box-sizing: border-box; font-size: 14px; color: var(--muted); } .fit-left span { white-space: nowrap; } @media (max-width: 350px) { .fit-left { font-size: 13px; } } .fit-left b { font: 600 20px/1.3 var(--f-display); font-variant-numeric: lining-nums tabular-nums; color: #fff; margin-right: 3px; } .fit-left span:first-child b { color: var(--gold); }
+.fit-did { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 2px 0 10px; font-size: 16px; color: var(--muted); } .fit-did b { font: 600 24px/1 var(--f-display); font-variant-numeric: lining-nums tabular-nums; color: #fff; margin: 0 3px; } .fit-did button { width: 46px; height: 44px; border: 0; border-radius: 14px; background: var(--surface); color: #fff; display: grid; place-items: center; cursor: pointer; } .fit-under { display: block; }
+
+/* Tablets: upright, the figure and the clock fill the height; sideways, the figure keeps its size while you rest */
+@media (min-width: 700px) and (max-width: 869px) and (min-height: 860px) {
+  .fit-run .fit-run-stage, .fit-run[data-mode=rest] .fit-run-stage { flex: 1 1 0; max-height: none; } .fit-run[data-mode=finish] .fit-run-stage { flex: 0 0 240px; } .fit-panel { flex: 0 0 auto; max-width: 560px; padding-bottom: 12px; } .fit-count { width: 250px; } .fit-count b { font-size: 68px; } .fit-panel h1 { font-size: 38px; } .fit-target { font-size: 20px; } .fit-run .fit-cue { font-size: 26px; } .fit-help { right: 28px; font-size: 16px; } .fit-left { font-size: 16px; padding: 4px 18px 0; } .fit-left b { font-size: 25px; } .fit-run-btns { padding-top: 22px; }
+}
+@media (min-width: 870px) {
+  .fit-run[data-mode=rest] .fit-run-stage, .fit-run[data-mode=finish] .fit-run-stage { max-height: none; } .fit-run[data-mode=rest] .fit-figure { top: 38px; } .fit-run[data-mode=rest] .fit-help { bottom: 4px; } .fit-count { width: min(24vw, 250px, 34dvh); }
+}
