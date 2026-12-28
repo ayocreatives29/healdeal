@@ -51,7 +51,7 @@ const DEFAULTS = {
   journal: [], prayerLog: {}, prayedDays: [], translations: {}, trView: {}, ticks: {}, lessonEdits: {}, userLessons: [],
   checklist: {}, drafts: {}, steps: [], relisten: '', lessonsTab: 'lessons', lockOnOpen: false, baptismSound: false,
   prayerEdits: {}, userPrayers: [], checkins: [], healFilter: 'all', journalFilter: 'all', prayMins: 10,
-  anointed: {}, medTheme: 'all',
+  anointed: {}, medTheme: 'all', yearWalk: { notes: {} },
   reminders: { morning: { on: true, time: '07:00' }, evening: { on: true, time: '21:00' } },
 };
 for (const [k, v] of Object.entries(DEFAULTS)) if (S[k] === undefined) S[k] = structuredClone(v);
@@ -348,7 +348,7 @@ function renderGate(mode) {
   activeVT = null; lastRoute = ''; lastTab = ''; pendingNav = '';
   delete document.documentElement.dataset.nav;
   clearTimers(); routeTurn++;
-  window.closeHomecoming?.(); window.closePractice?.(); window.DivineFitness?.close();
+  window.closeHomecoming?.(); window.closePractice?.(); window.DivineYear?.close(); window.DivineFitness?.close();
   window.depthScan?.(null);
   $('#tabbar').hidden = true; document.body.classList.add('focus');
   const v = $('#view');
@@ -429,8 +429,9 @@ function route() {
   const [tab = 'today', ...parts] = hashKey.replace(/^#\/?/, '').split('/').map((x) => { try { return decodeURIComponent(x); } catch { return x; } }), id = parts[0];
   const activeMain = TABS.includes(tab) ? tab : 'today';
   const sameRoute = hashKey === lastRoute;
+  const walking = (tab === 'meditate' && id === 'year' && parts[parts.length - 1] === 'go') || /^#\/meditate\/year\/(\d+\/)?go$/.test(lastRoute); // into a walk, or out of one
   const homecoming = tab === 'meditate' && id === 'homecoming', leaving = lastRoute === '#/meditate/homecoming' && !homecoming;
-  window.closeHomecoming?.(); window.closePractice?.(); window.DivineFitness?.close();
+  window.closeHomecoming?.(); window.closePractice?.(); window.DivineYear?.close(); window.DivineFitness?.close();
   let navKind = '';
   if (pendingNav) {
     navKind = pendingNav;
@@ -450,7 +451,7 @@ function route() {
     lessons: (el) => viewLessons(el, id),
     heal: id ? (el) => viewExercise(el, id) : viewHeal,
     journal: id === 'new' ? viewNewEntry : id ? (el) => viewEntry(el, id) : viewJournal,
-    meditate: id && id !== 'homecoming' && window.DivinePractice ? (el) => window.DivinePractice.view(el, id, practiceApp()) : viewMeditate,
+    meditate: id === 'year' && window.DivineYear ? (el) => window.DivineYear.view(el, parts.slice(1), yearApp()) : id && id !== 'homecoming' && window.DivinePractice ? (el) => window.DivinePractice.view(el, id, practiceApp()) : viewMeditate,
     fitness: window.DivineFitness ? (el) => window.DivineFitness.view(el, parts, fitnessApp()) : viewToday,
   };
   const commit = () => {
@@ -475,7 +476,7 @@ function route() {
     if (leaving && tab === 'meditate') $('#homecomingCard')?.focus({ preventScroll: true });
     if (homecoming) launchHomecoming();
   };
-  if (!sameRoute && lastRoute && !homecoming && !leaving && !reducedMotion.matches && typeof document.startViewTransition === 'function') {
+  if (!sameRoute && lastRoute && !homecoming && !leaving && !walking && !reducedMotion.matches && typeof document.startViewTransition === 'function') {
     if (activeVT) try { activeVT.skipTransition(); } catch {}
     document.documentElement.dataset.nav = navKind;
     const vt = document.startViewTransition(commit);
@@ -673,6 +674,8 @@ async function launchHomecoming() {
 
 // Observe to Do (practice.js) borrows these; its matters, steps and sittings live in S.practice.
 const practiceApp = () => ({ S, C, save, saveSoon, esc, uid, dkey, fmtDate, toast, pageTop, addJournal, ICON });
+// Walk through the year (year.js) borrows these; what you write for each month lives in S.yearWalk.
+const yearApp = () => ({ S, save, saveSoon, esc, toast, pageTop });
 // Fitness (fitness.js) borrows these; its records live in S.fitness.
 const fitnessApp = () => ({ S, save, saveSoon, esc, uid, dkey, toast, pageTop, ICON, download, ensureAudio });
 const fitnessToday = () => { try { return window.DivineFitness?.todayHtml(fitnessApp()) || ''; } catch (e) { console.warn('Fitness', e); return ''; } };
@@ -711,6 +714,7 @@ function viewMeditate(v) {
     <a class="homecoming-card" id="homecomingCard" href="#/meditate/homecoming">
       <img src="homecoming-poster.webp" alt="" width="1200" height="675">
       <span class="homecoming-body"><span class="grow"><span class="h3">Homecoming</span><span class="meta">Follow your way home, and the evening that waits. 6 min, with sound.</span></span><span class="homecoming-play">${PLAY}</span></span></a>
+    ${window.DivineYear ? window.DivineYear.cardHtml() : ''}
 
     <h2 class="section-h">Teachings on meditation</h2>
     <p class="lede mlede">Tap a time to open the sermon right at that point.</p>
