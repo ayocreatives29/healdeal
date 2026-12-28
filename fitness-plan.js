@@ -31,7 +31,7 @@
     F.body = list(F.body).map((b) => { b = obj(b); const o = { id: str(b.id, 40), date: b.date, kg: n(b.kg, 20, 400), waist: n(b.waist, 30, 250), hips: n(b.hips, 30, 250) }; return isDay(b.date) && (o.kg || o.waist || o.hips) ? o : null; }).filter(Boolean).sort((a, b) => (a.date < b.date ? -1 : 1));
     F.tests = list(F.tests).map((t) => { t = obj(t); return isDay(t.date) && one(t.type, ['pushups', 'plank', 'bike']) && n(t.value, 0, 7200) !== null ? { id: str(t.id, 40), date: t.date, type: t.type, value: t.value, level: n(t.level, 0, 100) } : null; }).filter(Boolean).sort((a, b) => (a.date < b.date ? -1 : 1));
     F.reviews = Object.fromEntries(Object.entries(obj(F.reviews)).filter(([k, r]) => /^[\w-]+:\d+$/.test(k) && r && isDay(r.date)).map(([k, r]) => [k, { date: r.date, recovery: one(r.recovery, ['good', 'mixed', 'poor']), last: one(r.last, ['yes', 'nearly', 'no']), change: str(r.change, 1000) }]));
-    F.prep = obj(F.prep); const st = obj(F.settings); F.settings = { rest: n(st.rest, 30, 180) ?? 75, sound: st.sound !== false, pace: st.pace !== false, coach: str(st.coach, 20) || 'team', lead: n(st.lead, 0, 120) ?? 30, helper: str(st.helper, 40) }; return F;
+    F.prep = obj(F.prep); const st = obj(F.settings); F.settings = { rest: n(st.rest, 30, 180) ?? 75, sound: st.sound !== false, pace: st.pace !== false, coach: str(st.coach, 20) || 'team', lead: n(st.lead, 0, 120) ?? 30, helper: str(st.helper, 40), music: st.music === true, track: str(st.track, 60) || 'auto', volume: n(st.volume, .1, 1) ?? .55 }; return F;
   }
 
   /* ---------------- The programme ---------------- */
