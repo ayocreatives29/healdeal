@@ -95,6 +95,23 @@
   let curKey = null, previewKey = null, wantKey = null, volume = .55, seq = 0, shuffleBag = [];
   const listeners = new Set(), emit = () => listeners.forEach((f) => { try { f(previewKey); } catch {} });
 
+  // An iPhone mutes Web Audio when its silent switch is on. While music plays, ask to be treated as a music player; older iPhones need a silent <audio> running alongside.
+  let hum = null;
+  const silence = () => { const n = 4000, b = new DataView(new ArrayBuffer(44 + n)), w = (at, s) => [...s].forEach((ch, i) => b.setUint8(at + i, ch.charCodeAt(0))); w(0, 'RIFF'); b.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true); b.setUint32(24, 8000, true); b.setUint32(28, 8000, true); b.setUint16(32, 1, true); b.setUint16(34, 8, true); w(36, 'data'); b.setUint32(40, n, true); for (let i = 0; i < n; i++) b.setUint8(44 + i, 128); return URL.createObjectURL(new Blob([b], { type: 'audio/wav' })); };
+  function claim() {
+    try {
+      if (navigator.audioSession) { navigator.audioSession.type = 'playback'; return; }
+      if (!/iP(hone|ad|od)|Macintosh/.test(navigator.userAgent) || !navigator.maxTouchPoints) return;
+      if (!hum) { hum = new Audio(silence()); hum.loop = true; }
+      hum.play().catch(() => {});
+    } catch {}
+  }
+  function letGo() { try { if (navigator.audioSession) navigator.audioSession.type = 'auto'; hum?.pause(); } catch {} }
+  // A call, Siri or the lock screen can pause the sound. Carry on when the app is back, or at the next tap.
+  const wake = () => { if ((active || wantKey) && ctx && ctx.state !== 'running' && !document.hidden) { claim(); try { ctx.resume()?.catch?.(() => {}); } catch {} } };
+  for (const n of ['pointerup', 'touchend', 'click']) document.addEventListener(n, wake, { capture: true, passive: true });
+  document.addEventListener('visibilitychange', wake);
+
   function ensureGraph(c) {
     if (!c) return null;
     if (ctx !== c || !volGain || !duckGain) {
@@ -105,7 +122,7 @@
       duckGain.gain.value = 1;
       volGain.connect(duckGain).connect(ctx.destination);
     }
-    try { if (ctx.state === 'suspended') ctx.resume(); } catch {}
+    try { if (ctx.state !== 'running') ctx.resume()?.catch?.(() => {}); /* 'suspended', or 'interrupted' on iPhone */ } catch {}
     return ctx;
   }
   function setVolume(v) {
@@ -154,6 +171,7 @@
     seq++; wantKey = null; curKey = null;
     if (previewKey) { previewKey = null; emit(); }
     if (active) { const old = active; active = null; releaseNode(old, fadeSec); }
+    const my = seq; setTimeout(() => { if (my === seq) letGo(); }, Math.round(fadeSec * 1000) + 80);
   }
   function stopPreview() {
     if (!previewKey) return;
@@ -175,6 +193,7 @@
   async function startKey(key, c, { loop = true, fade = .75, onEnded = null } = {}) {
     const my = ++seq;
     wantKey = key;
+    claim();
     if (!ensureGraph(c)) return false;
     try {
       const built = BY_ID[key];
@@ -233,7 +252,7 @@
       curKey = key;
       return true;
     } catch {
-      if (my === seq) curKey = null;
+      if (my === seq) { curKey = wantKey = null; if (!active) letGo(); }
       return false;
     }
   }
@@ -254,7 +273,7 @@
       return startKey(k, c, { loop: false, fade, onEnded: () => play('own:shuffle', c, { fade: .4 }) });
     }
     const key = trackId === 'auto' || !trackId ? moodFor(ex, role, mode) : (BY_ID[trackId] || trackId.startsWith('own:') ? trackId : moodFor(ex, role, mode));
-    if (key === curKey && active) return true;
+    if (key === curKey && active) { ensureGraph(c); return true; }
     const isOwn = key.startsWith('own:');
     return startKey(key, c, { loop: true, fade, onEnded: isOwn ? null : null });
   }
@@ -267,7 +286,7 @@
     }
     previewKey = trackId; emit();
     const ok = await startKey(key, c, { loop: true, fade: .22 });
-    if (!ok && previewKey === trackId) { previewKey = null; emit(); }
+    if (!ok && previewKey === trackId) { previewKey = null; emit(); return null; } // null: it could not play
     return ok;
   }
   function labelFor(settings, ownList = []) {

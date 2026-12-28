@@ -273,7 +273,7 @@
         if (!box.isConnected) return;
         const cur = F.settings.track || 'auto', pv = DM.previewing, pct = Math.round((F.settings.volume ?? .55) * 100);
         const row = (id, name, sub, { canDel = false, delId = '' } = {}) => `<div class="fit-track-row${cur === id ? ' on' : ''}"><button type="button" class="fit-track-sel" data-pick="${esc(id)}" aria-pressed="${cur === id}"><span class="fit-track-chk">${I.tick}</span><span class="grow"><b>${esc(name)}</b>${sub ? `<span class="small muted">${esc(sub)}</span>` : ''}</span></button>${id !== 'auto' ? `<button type="button" class="icon-btn fit-track-pv" data-pv="${esc(id)}" aria-pressed="${pv === id}" aria-label="${pv === id ? 'Stop preview of ' : 'Preview '}${esc(name)}">${pv === id ? I.stop : I.play}</button>` : ''}${canDel ? `<button type="button" class="icon-btn fit-track-del" data-del="${esc(delId)}" aria-label="Remove ${esc(name)}">${I.close}</button>` : ''}</div>`;
-        box.innerHTML = `<label class="switch"><span>Play music during workouts</span><input type="checkbox" id="mOn"${F.settings.music ? ' checked' : ''}></label>
+        box.innerHTML = `<label class="switch"><span>Play music during workouts<span class="small muted fit-under">Choosing a track turns this on</span></span><input type="checkbox" id="mOn"${F.settings.music ? ' checked' : ''}></label>
           <label class="fit-music-vol"><span>Volume <b id="mVolVal">${pct}%</b></span><input type="range" id="mVol" min="10" max="100" step="1" value="${pct}" style="--p:${Math.round((pct - 10) / 90 * 100)}%" aria-label="Music volume"></label>
           <h3 class="eyebrow fit-music-h">Built-in uplifting tracks</h3>
           <div class="fit-track-list">${row('auto', 'Match the exercise', 'Warm-up, strength, cardio and cool-down switch automatically')}${DM.BUILTIN.map((t) => row(t.id, t.name, `${t.sub} · ${t.bpm} BPM`)).join('')}</div>
@@ -284,8 +284,10 @@
         $('#mOn', box).onchange = (e) => { F.settings.music = e.target.checked; keep(); if (!F.settings.music && !DM.previewing) DM.stop(); notify(); };
         $('#mVol', box).oninput = (e) => { const v = Math.min(1, Math.max(.1, +e.target.value / 100)); F.settings.volume = v; $('#mVolVal', box).textContent = `${Math.round(v * 100)}%`; e.target.style.setProperty('--p', `${Math.round((v * 100 - 10) / 90 * 100)}%`); DM.setVolume(v); };
         $('#mVol', box).onchange = () => keep();
-        $$('[data-pick]', box).forEach((b) => b.onclick = () => { F.settings.track = b.dataset.pick; keep(); notify(); render(); });
-        $$('[data-pv]', box).forEach((b) => b.onclick = async () => { DM.setVolume(F.settings.volume); await DM.preview(b.dataset.pv, A.ensureAudio()); });
+        const hear = async (id) => { DM.setVolume(F.settings.volume); if (await DM.preview(id, A.ensureAudio()) === null) A.toast('That track couldn’t play. Check your connection and try again.'); };
+        // Choosing a track also turns music on, and plays it so you know what you chose.
+        $$('[data-pick]', box).forEach((b) => b.onclick = () => { const id = b.dataset.pick; F.settings.track = id; F.settings.music = true; keep(); if (inWorkout || id === 'auto') DM.stopPreview(); notify(); render(); if (!inWorkout && id !== 'auto' && DM.previewing !== id) hear(id); });
+        $$('[data-pv]', box).forEach((b) => b.onclick = () => hear(b.dataset.pv));
         $$('[data-del]', box).forEach((b) => b.onclick = async () => {
           const item = own.find((x) => x.id === b.dataset.del); if (!item || !confirm(`Remove "${item.name}" from this device?`)) return;
           try { await DM.remove(item.id); own = own.filter((x) => x.id !== item.id); if (F.settings.track === `own:${item.id}` || (F.settings.track === 'own:shuffle' && own.length < 2)) { F.settings.track = 'auto'; keep(); } notify(); render(); } catch { A.toast('That track couldn’t be removed.'); }
